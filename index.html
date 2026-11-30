@@ -179,6 +179,10 @@ kbd{font-family:var(--body);font-weight:700;background:#1c2331;border:1px solid 
 .items b{color:var(--fg);}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;}
 .setRow label.f{min-width:11em;flex:1;}
+details.setPanel{margin:4px 0 12px;}
+details.setPanel summary{display:inline-block;cursor:pointer;font:700 14px var(--body);background:#1c2331;color:var(--fg);border:1px solid #2e3850;border-radius:8px;padding:8px 14px;list-style:none;}
+details.setPanel summary::-webkit-details-marker{display:none;}
+details.setPanel[open] summary{background:var(--accent);color:#2a1700;border-color:var(--accent);margin-bottom:10px;}
 /* タッチの機械ではキーボードの説明は出さない */
 .touch #titleOv .keys,.touch #titleOv .howto{display:none;}
 /* タイトルやロビーの上には操作ボタンを出さない */
@@ -348,8 +352,6 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <p class="status" id="wordWarn" hidden>部屋番号は5けたの数字です。部屋を作った人の画面に大きく出ています。</p>
     <div class="row">
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
-      <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
-      <button class="sec" id="fullBtn" type="button">全画面</button>
     </div>
     <div class="row lvRow"><span class="sub" style="align-self:center;margin:0">冒険のむずかしさ</span>
       <button class="tbtn lvbtn" type="button" data-l="0">やさしい</button>
@@ -357,12 +359,18 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="tbtn lvbtn" type="button" data-l="2">むずかしい</button>
     </div>
     <p class="sub" id="lvInfo" style="margin:2px 0 0"></p>
+    <details class="setPanel"><summary>⚙ 設定（BGM・音量・感度など）</summary>
+    <div class="row">
+      <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
+      <button class="sec" id="fullBtn" type="button">全画面</button>
+      <button class="sec calmb" type="button">酔い止め オン</button>
+      <button class="sec kanab" type="button">ひらがな オフ</button>
+    </div>
     <div class="row setRow">
       <label class="f" for="volIn1">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn1" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn1">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn1" min="20" max="300" step="10"></label>
-      <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
-      <button class="sec kanab" type="button" style="align-self:flex-end">ひらがな オフ</button>
     </div>
+    </details>
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
@@ -452,14 +460,18 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="go" id="roundBtn" type="button">はじめる</button>
       <button class="go" id="readyBtn" type="button" hidden>レディー！</button>
       <button class="sec" id="backBtn" type="button">タイトルへ</button>
+    </div>
+    <details class="setPanel"><summary>⚙ 設定（BGM・音量・感度など）</summary>
+    <div class="row">
       <button class="sec bgmb" id="bgmBtn2" type="button">BGM オン</button>
+      <button class="sec calmb" type="button">酔い止め オン</button>
+      <button class="sec kanab" type="button">ひらがな オフ</button>
     </div>
     <div class="row setRow">
       <label class="f" for="volIn2">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn2" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn2">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn2" min="20" max="300" step="10"></label>
-      <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
-      <button class="sec kanab" type="button" style="align-self:flex-end">ひらがな オフ</button>
     </div>
+    </details>
   </div>
 </div>
 
