@@ -63,6 +63,29 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 @keyframes tpop{from{transform:scale(.2) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
 @keyframes tbob{50%{transform:translateY(-6px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){#trophy svg{animation:none}}
+#killPop{left:50%;top:66%;width:0;height:0;display:none;z-index:15;}
+#killPop.show{display:block;}
+#killPop .kmain{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-family:var(--display);font-size:clamp(34px,6.5vw,60px);letter-spacing:.04em;
+  background:linear-gradient(180deg,#fff7c2 0%,#ffd23f 45%,#ff8a1e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-text-stroke:2px #5a2a00;filter:drop-shadow(0 4px 0 #000) drop-shadow(0 0 18px rgba(255,190,40,.8));animation:kpop .55s cubic-bezier(.2,1.8,.4,1) both, kout .4s ease-in 1s forwards;}
+#killPop.big .kmain{font-size:clamp(40px,8vw,76px);background:linear-gradient(180deg,#ffffff 0%,#ff9de0 40%,#ff3d7a 100%);-webkit-background-clip:text;background-clip:text;animation:kpop .6s cubic-bezier(.2,1.8,.4,1) both, kwob .5s .6s ease-in-out 2, kout .4s ease-in 1.5s forwards;}
+#killPop .ksub{position:absolute;left:0;top:44px;transform:translateX(-50%);white-space:nowrap;font-family:var(--display);font-size:22px;color:#fff;text-shadow:0 3px 0 #000;animation:kpop .5s .15s cubic-bezier(.2,1.8,.4,1) both, kout .4s ease-in 1.5s forwards;}
+#killPop .rays{position:absolute;left:-160px;top:-160px;width:320px;height:320px;border-radius:50%;
+  background:repeating-conic-gradient(rgba(255,220,90,.55) 0 8deg, rgba(255,220,90,0) 8deg 22deg);
+  -webkit-mask:radial-gradient(circle, #000 20%, transparent 68%);mask:radial-gradient(circle, #000 20%, transparent 68%);animation:kspin 1.4s linear both, kfade 1.4s ease-out both;}
+#killPop i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:2px;animation:kconf .9s cubic-bezier(.1,.8,.3,1) both;}
+@keyframes kpop{0%{transform:translate(-50%,-50%) scale(2.6) rotate(-8deg);opacity:0}60%{opacity:1}100%{transform:translate(-50%,-50%) scale(1) rotate(0)}}
+@keyframes kwob{50%{transform:translate(-50%,-50%) scale(1.12) rotate(3deg)}}
+@keyframes kout{to{opacity:0;transform:translate(-50%,-80%) scale(.9)}}
+@keyframes kspin{from{transform:rotate(0) scale(.4)}to{transform:rotate(80deg) scale(1.15)}}
+@keyframes kfade{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+@keyframes kconf{0%{transform:translate(0,0) rotate(0) scale(1.3);opacity:1}100%{transform:translate(var(--dx),calc(var(--dy) + 60px)) rotate(540deg) scale(.6);opacity:0}}
+#hitMark{left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;opacity:0;}
+#hitMark::before,#hitMark::after{content:'';position:absolute;left:50%;top:0;width:4px;height:100%;margin-left:-2px;background:#ffd23f;border-radius:2px;box-shadow:0 0 0 1px #000;}
+#hitMark::before{transform:rotate(45deg);}#hitMark::after{transform:rotate(-45deg);}
+#hitMark.on{animation:hm .45s ease-out;}
+@keyframes hm{0%{opacity:1;transform:scale(1.6)}100%{opacity:0;transform:scale(.9)}}
+@media (prefers-reduced-motion:reduce){#killPop .kmain,#killPop .ksub,#killPop .rays,#killPop i{animation-duration:.01s}}
 #notice{left:0;right:0;top:64%;text-align:center;font-weight:700;font-size:clamp(14px,2.4vw,18px);color:var(--fg);text-shadow:0 2px 0 #000,0 0 8px #000;opacity:0;transition:opacity .25s;padding:0 16px;}
 #notice.kill{font-family:var(--display);font-weight:400;font-size:clamp(22px,4vw,32px);color:var(--accent);top:58%;}
 #msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
@@ -149,6 +172,8 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="hud" id="msg"></div>
 <div class="hud" id="feed" aria-live="polite"></div>
 <div class="hud" id="notice"></div>
+<div class="hud" id="killPop"></div>
+<div class="hud" id="hitMark"></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="keyGuide" hidden>
   <span><kbd>W A S D</kbd>歩く</span>
@@ -912,7 +937,8 @@ function updateBots(dt) {
     const mx = nx - s.x, mz = nz - s.z;
     if (Math.abs(mx) + Math.abs(mz) > 0.001) s.yaw = Math.atan2(-mx, -mz);
     s.x = nx; s.z = nz;
-    if (G.flames.has(idx(Math.floor(s.x), Math.floor(s.z)))) s.alive = false;
+    const bf = G.flames.get(idx(Math.floor(s.x), Math.floor(s.z)));
+    if (bf && !allyFire(bf.owner == null ? -1 : bf.owner, i, G)) s.alive = false;
   });
 }
 function tickStage(dt) {
@@ -979,6 +1005,13 @@ function tickStage(dt) {
   }
 }
 // だれがだれをやったか：やられたマスの炎（少し前まであった炎も）の持ち主を調べる
+// チーム戦では、味方の爆風ではやられない（自分の爆弾ではやられる）
+function allyFire(ownerIdx, victimIdx, w) {
+  w = w || G;
+  if (!w.teamMode || ownerIdx < 0 || ownerIdx === victimIdx) return false;
+  const a = w.slots[ownerIdx], b = w.slots[victimIdx];
+  return !!(a && b && a.team === b.team);
+}
 function recordDeaths() {
   G.slots.forEach((sl, i) => {
     if (sl.wasAlive === undefined || G.cd > 0) { sl.wasAlive = sl.alive; return; }   // カウントダウン中の通信のずれは数えない
@@ -1140,15 +1173,15 @@ function tickSim(dt, t) {
 
 // ---- 盤面を共通の形にする（描画はこれだけ見る） ----
 function snapshot() {
-  let g = '', f = '', p = '';
+  let g = '', f = '', p = '', fo = '';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const k = idx(x, y);
     g += G.grid.length ? G.grid[y][x] : (isWall(x, y) ? 1 : 0);
-    const fl = G.flames.get(k); f += fl ? Math.max(1, Math.min(6, Math.ceil(fl.t * 10))) : '0';
+    const fl = G.flames.get(k); f += fl ? Math.max(1, Math.min(6, Math.ceil(fl.t * 10))) : '0'; fo += fl && fl.owner >= 0 && fl.owner < 8 ? fl.owner : '.';
     const pu = G.pu.get(k); p += pu ? TCH[pu.type] : '0';
   }
   return {
-    mode: G.mode, phase: G.phase, round: G.round, cd: G.cd, botN: G.botN, g, f, p,
+    mode: G.mode, phase: G.phase, round: G.round, cd: G.cd, botN: G.botN, g, f, p, fo,
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t, cart: b.cart == null ? -1 : b.cart })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
@@ -1156,7 +1189,7 @@ function snapshot() {
   };
 }
 function encode(w) {
-  return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
+  return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p, fo: w.fo,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10), b.cart]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
     wn: w.winner, kb: w.kick, ev: w.ev, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, si: w.shrinkI | 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
@@ -1168,7 +1201,7 @@ function decode(o) {
   const ph = ['lobby', 'play', 'end'].includes(o.ph) ? o.ph : 'lobby';
   return {
     mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
-    g: o.g.replace(/[^0123]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbsk]/g, '0'),
+    g: o.g.replace(/[^0123]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), fo: typeof o.fo === 'string' && o.fo.length === W * H ? o.fo.replace(/[^0-7.]/g, '.') : '.'.repeat(W * H), p: o.p.replace(/[^0fbsk]/g, '0'),
     bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10, cart: typeof a[6] === 'number' ? a[6] | 0 : -1 })),
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
@@ -1515,7 +1548,7 @@ function updateMe(dt) {
     tone(880, 0.1, 'square', 0.1, 400);
     showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: '足が1.1倍に', kick: 'キックできる！' }[type], 900);
   }
-  if (world.f[ck] !== '0' && world.phase !== 'lobby') die();
+  if (world.f[ck] !== '0' && world.phase !== 'lobby') { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
   if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
   if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby') die('穴に落ちた！');
   if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
@@ -1917,6 +1950,39 @@ function stars(wins, ft) {
   return wins ? '★'.repeat(Math.min(wins, 10)) + (wins > 10 ? '+' + (wins - 10) : '') : '―';
 }
 // ---- やられた人のお知らせ（右側に出て、5秒で消える）----
+// ---- キルの演出：文字がはじける＋光と紙ふぶき＋上がっていく音。続けて倒すとダブル・トリプル… ----
+let comboN = 0, comboT = 0;
+const COMBO_NAMES = ['', '', 'ダブルキル！', 'トリプルキル！', 'クアドラキル！', 'ウルトラキル！'];
+function killFx(kc) {
+  const now = performance.now();
+  comboN = now - comboT < 3500 ? comboN + 1 : 1; comboT = now;
+  const big = comboN >= 2;
+  const box = $('killPop');
+  box.innerHTML = '';
+  const rays = document.createElement('div'); rays.className = 'rays'; box.append(rays);
+  const main = document.createElement('div'); main.className = 'kmain'; main.textContent = big ? (COMBO_NAMES[Math.min(comboN, 5)]) : kc + 'キル！'; box.append(main);
+  if (big) { const sub = document.createElement('div'); sub.className = 'ksub'; sub.textContent = kc + 'キル'; box.append(sub); }
+  for (let i = 0; i < (big ? 26 : 16); i++) {
+    const c = document.createElement('i'); const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * (big ? 170 : 110);
+    c.style.setProperty('--dx', Math.cos(a) * d + 'px'); c.style.setProperty('--dy', Math.sin(a) * d * 0.7 + 'px');
+    c.style.background = ['#ffd23f', '#ff5a4d', '#4d8cff', '#3fd47f', '#ffffff', '#ff7ac8'][i % 6];
+    c.style.animationDelay = (Math.random() * 0.08) + 's'; box.append(c);
+  }
+  box.className = 'hud show' + (big ? ' big' : ''); void box.offsetWidth;
+  clearTimeout(killFx.t); killFx.t = setTimeout(() => { box.className = 'hud'; }, big ? 1900 : 1400);
+  // 真ん中の目印にヒットの印
+  const hm = $('hitMark'); hm.className = 'hud'; void hm.offsetWidth; hm.className = 'hud on';
+  // 画面のふちを金色に光らせる
+  const fl = $('flash'); fl.style.background = 'radial-gradient(circle, rgba(255,210,63,0) 45%, rgba(255,190,40,.55) 100%)'; fl.style.opacity = 0.9;
+  setTimeout(() => { fl.style.background = ''; }, 500);
+  // 上がっていくファンファーレ（続けて倒すほど高く）
+  if (ac) {
+    const base = 523 * Math.pow(2, Math.min(comboN - 1, 4) * 2 / 12);
+    [1, 1.26, 1.5, 2].forEach((m, i) => setTimeout(() => tone(base * m, 0.12, 'square', 0.11), i * 70));
+    setTimeout(() => tone(base * 3, 0.35, 'triangle', 0.09, 300), 280);
+  }
+  shake = Math.max(shake, 0.06);
+}
 let evSeen = -1;
 function showEvents() {
   const evs = world.ev || [];
@@ -1934,7 +2000,7 @@ function showEvents() {
     else if (cause === 2) parts = [[vName, slotColor(vi)], ['が穴に落ちた']];
     else parts = [[vName, slotColor(vi)], ['がやられた']];
     addFeed(parts);
-    if (k && k.id === myId() && ki !== vi && !(world.teamMode && k.team === v.team)) { showNotice(kc + 'キル！', 1600, 'kill'); tone(988, 0.08, 'square', 0.1); setTimeout(() => tone(1319, 0.12, 'square', 0.1), 90); }
+    if (k && k.id === myId() && ki !== vi && !(world.teamMode && k.team === v.team)) killFx(kc);
   }
 }
 function addFeed(parts) {
