@@ -846,7 +846,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], allow: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], allow: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 2, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -2750,7 +2750,7 @@ function renderLobby() {
     const d = document.createElement('span'); d.className = 'dot'; d.style.background = color;
     const n = document.createElement('span'); n.textContent = name;
     const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = tag;
-    const ww = document.createElement('span'); ww.className = 'w'; ww.textContent = w == null ? '' : stars(w, hosting ? G.firstTo : (R ? R.firstTo : 3));
+    const ww = document.createElement('span'); ww.className = 'w'; ww.textContent = w == null ? '' : stars(w, hosting ? G.firstTo : (R ? R.firstTo : 2));
     const k = document.createElement('span');
     if (kickId) {
       const hb = document.createElement('button'); hb.type = 'button'; hb.className = 'give'; hb.textContent = G.handoff === kickId ? '渡しています…' : 'ホストを渡す';
@@ -2785,7 +2785,7 @@ function renderLobby() {
 function renderLobbyRest(humans, nb, botN, hostId) {
   $('botN').textContent = botN;
   const tlim = hosting ? G.timeLimit : (R ? R.timeLimit : 120);
-  const fto = hosting ? G.firstTo : (R ? R.firstTo : 3);
+  const fto = hosting ? G.firstTo : (R ? R.firstTo : 2);
   const tmv = hosting ? G.teamMode : (R ? R.teamMode : 0);
   document.querySelectorAll('.tmbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.tm === tmv)));
   $('teamCtl').hidden = !hosting;
