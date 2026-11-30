@@ -76,6 +76,20 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 @keyframes ppop{0%{transform:translate(-50%,-50%) scale(.1) rotate(-15deg);opacity:0}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
 @keyframes pwob{50%{transform:scale(1.08) rotate(-2deg)}}
 @media (prefers-reduced-motion:reduce){#partyTxt,#partyTxt b,#partyTxt em{animation:none}}
+#deathFx{inset:0;z-index:14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:radial-gradient(circle, rgba(120,0,0,0) 30%, rgba(140,0,0,.55) 100%);backdrop-filter:grayscale(.85) contrast(1.1);-webkit-backdrop-filter:grayscale(.85) contrast(1.1);animation:dfade 2.6s ease-out forwards;}
+#deathFx b{font-family:var(--display);font-weight:400;font-size:clamp(46px,10vw,96px);color:#fff;-webkit-text-stroke:3px #5a0000;text-shadow:0 6px 0 #000,0 0 30px rgba(255,60,40,.8);animation:dshake .5s ease-out, dslam .45s cubic-bezier(.2,1.6,.4,1) both;}
+#deathFx span{font-size:clamp(16px,2.6vw,22px);font-weight:700;color:#ffd0c8;text-shadow:0 2px 0 #000;min-height:1.4em;}
+#deathFx .dstars{position:relative;width:180px;height:50px;animation:dspin 1.2s linear infinite;}
+#deathFx .dstars i{position:absolute;left:50%;top:50%;font-style:normal;font-size:30px;color:#ffd23f;text-shadow:0 2px 0 #000;margin:-18px 0 0 -12px;}
+#deathFx .dstars i:nth-child(1){transform:rotate(0deg) translateX(80px) rotate(0deg);}
+#deathFx .dstars i:nth-child(2){transform:rotate(120deg) translateX(80px) rotate(-120deg);}
+#deathFx .dstars i:nth-child(3){transform:rotate(240deg) translateX(80px) rotate(-240deg);}
+@keyframes dspin{to{transform:rotate(360deg) scaleY(.35)}}
+@keyframes dslam{0%{transform:scale(3) rotate(-10deg);opacity:0}100%{transform:scale(1) rotate(-4deg);opacity:1}}
+@keyframes dshake{0%,100%{translate:0 0}20%{translate:-14px 6px}40%{translate:12px -8px}60%{translate:-8px 4px}80%{translate:6px -2px}}
+@keyframes dfade{0%{opacity:0}8%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#deathFx,#deathFx b,#deathFx .dstars{animation:none}}
 #killPop{left:50%;top:66%;width:0;height:0;display:none;z-index:15;}
 #killPop.show{display:block;}
 #killPop .kmain{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-family:var(--display);font-size:clamp(34px,6.5vw,60px);letter-spacing:.04em;
@@ -203,6 +217,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="hud" id="notice"></div>
 <div class="hud" id="timer" hidden><span>残り</span><b id="timerNum">2:00</b></div>
 <div class="hud" id="killPop"></div>
+<div class="hud" id="deathFx" hidden><div class="dstars"><i>★</i><i>★</i><i>★</i></div><b id="deathTxt">やられた！</b><span id="deathBy"></span></div>
 <div class="hud" id="party" hidden><canvas id="partyC"></canvas><div id="partyTxt"><small>ゆうしょう</small><b id="partyName"></b><em>おめでとう！</em></div></div>
 <div class="hud" id="hitMark"></div>
 <div class="hud" id="hint"></div>
@@ -1538,7 +1553,10 @@ function die(why) {
   if (!me.alive) return;
   me.alive = false; me.dieT = 1.6;
   tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.opacity = 0.6;
-  showMsg(why || 'やられた！', 1400);
+  // やられた演出：赤くて色のあせた画面に大きな文字、頭の上で星が回る
+  const fx = $('deathFx'); $('deathTxt').textContent = why || 'やられた！'; if (!why) $('deathBy').textContent = '';
+  fx.hidden = true; void fx.offsetWidth; fx.hidden = false; clearTimeout(die.t); die.t = setTimeout(() => { fx.hidden = true; }, 2600);
+  setTimeout(() => { if (ac) [392, 349, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.08, -20), i * 110)); }, 0);
 }
 let msgTO = 0, noticeTO = 0;
 // ステージの案内やキルは小さめに、真ん中より下へ
@@ -1546,6 +1564,7 @@ function showNotice(t, ms, cls) { const n = $('notice'); n.textContent = t; n.cl
 function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 function onNewRound() {
+  $('deathFx').hidden = true;
   me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0; me.seen = new Uint8Array(W * H); me.ghostCool = 0; me.vx = 0; me.vz = 0; me.warpLock = -1; me.ride = -1; me.rideCool = 0;
   const s = world.slots.find(s => s.id === myId());
   if (app === 'battle') { me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false; }
@@ -2191,6 +2210,7 @@ function showEvents() {
     else if (cause === 2) parts = [[vName, slotColor(vi)], ['が穴に落ちた']];
     else parts = [[vName, slotColor(vi)], ['がやられた']];
     addFeed(parts);
+    if (v.id === myId()) $('deathBy').textContent = cause === 0 && k ? (ki === vi ? '自分の爆弾で…' : kName + ' の爆弾で') : cause === 1 ? '壁につぶされた' : cause === 2 ? '穴に落ちた' : '';
     if (k && k.id === myId() && ki !== vi && !(world.teamMode && k.team === v.team)) killFx(kc);
   }
 }
