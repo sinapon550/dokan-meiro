@@ -64,6 +64,8 @@ button.go:disabled{opacity:.4;cursor:default;transform:none;}
 button.sec{background:#1f2738;color:var(--fg);box-shadow:0 4px 0 #0b0f18;font-size:15px;padding:9px 16px;}
 button.small{font:700 16px var(--body);width:34px;height:34px;border-radius:6px;border:1px solid #2e3850;background:#1c2331;color:var(--fg);cursor:pointer;}
 button:focus-visible{outline:3px solid var(--fg);outline-offset:3px;}
+button.tbtn{font:700 13px var(--body);padding:6px 12px;border-radius:6px;border:1px solid #2e3850;background:#1c2331;color:var(--fg);cursor:pointer;}
+button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-color:var(--accent);}
 .plist button.kick{font:700 11px var(--body);background:transparent;color:var(--danger);border:1px solid currentColor;border-radius:4px;padding:2px 6px;cursor:pointer;}
 .plist{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:6px 10px;align-items:center;background:#121825;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:14px;}
 .plist .dot{width:12px;height:12px;border-radius:50%;}
@@ -106,16 +108,19 @@ button:focus-visible{outline:3px solid var(--fg);outline-offset:3px;}
     <div class="row">
       <button class="go" id="battleBtn" type="button">対戦（8人まで）</button>
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
+      <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
     </div>
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
       <kbd>クリック / Space</kbd><span>足もとに爆弾を置く</span>
+      <kbd>M</kbd><span>BGMのオン・オフ</span>
     </div>
     <div class="items">
       <span><b>火</b> 火力が1マス伸びる</span>
       <span><b>弾</b> 置ける爆弾が1個増える</span>
-      <span><b>速</b> 歩くのが速くなる</span>
+      <span><b>速</b> 足が1.1倍ずつ速くなる</span>
+      <span><b>蹴</b> 爆弾にぶつかるとけって転がせる</span>
     </div>
     <p class="sub">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げてください。右上の地図に爆弾とほかの人が出ます。</p>
   </div>
@@ -136,10 +141,34 @@ button:focus-visible{outline:3px solid var(--fg);outline-offset:3px;}
       <b id="botN" style="font-family:var(--display);font-weight:400;font-size:20px;min-width:1.5em;text-align:center">3</b>
       <button class="small" id="botPlus" type="button" aria-label="CPUを増やす">＋</button>
     </div>
+    <div class="row" id="timeCtl">
+      <span>制限時間</span>
+      <button class="tbtn" type="button" data-t="60">1分</button>
+      <button class="tbtn" type="button" data-t="120">2分</button>
+      <button class="tbtn" type="button" data-t="180">3分</button>
+      <button class="tbtn" type="button" data-t="300">5分</button>
+      <button class="tbtn" type="button" data-t="0">なし</button>
+    </div>
+    <div class="row" id="cpuCtl">
+      <span>CPUの強さ</span>
+      <button class="tbtn cbtn" type="button" data-c="0">よわい</button>
+      <button class="tbtn cbtn" type="button" data-c="1">ふつう</button>
+      <button class="tbtn cbtn" type="button" data-c="2">つよい</button>
+    </div>
+    <div class="row" id="matchCtl">
+      <span>勝負</span>
+      <button class="tbtn fbtn" type="button" data-f="1">1本勝負</button>
+      <button class="tbtn fbtn" type="button" data-f="2">2先</button>
+      <button class="tbtn fbtn" type="button" data-f="3">3先</button>
+      <button class="tbtn fbtn" type="button" data-f="5">5先</button>
+      <button class="tbtn fbtn" type="button" data-f="0">ずっと</button>
+    </div>
+    <p class="status" id="timeInfo" hidden></p>
     <p class="sub" id="waitMsg" hidden></p>
     <div class="row">
       <button class="go" id="roundBtn" type="button">はじめる</button>
       <button class="sec" id="backBtn" type="button">タイトルへ</button>
+      <button class="sec bgmb" id="bgmBtn2" type="button">BGM オン</button>
     </div>
   </div>
 </div>
@@ -178,7 +207,7 @@ if (isTouch) document.body.classList.add('touch');
 const COLORS = ['#ff5a4d', '#4d8cff', '#3fd47f', '#ffd23f', '#b06cff', '#3fe0e0', '#ff9a3c', '#ff7ac8'];
 const SPAWNS = [[1, 1], [13, 11], [13, 1], [1, 11], [7, 1], [7, 11], [1, 6], [13, 6]];
 const TYPES = ['fire', 'bomb', 'speed'];
-const TCH = { fire: 'f', bomb: 'b', speed: 's' }, CHT = { f: 'fire', b: 'bomb', s: 'speed' };
+const TCH = { fire: 'f', bomb: 'b', speed: 's', kick: 'k' }, CHT = { f: 'fire', b: 'bomb', s: 'speed', k: 'kick' };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const idx = (x, y) => y * W + x;
 const isWall = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x % 2 === 0 && y % 2 === 0);
@@ -237,10 +266,17 @@ const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff1a0, transparent:
 const bombGeo = new THREE.SphereGeometry(0.3, 20, 16);
 const bombMat = new THREE.MeshLambertMaterial({ color: 0x1b1d26 });
 const fuseGeo = new THREE.SphereGeometry(0.06, 8, 8);
+const bombMats = new Map();
+function bombMatFor(owner) {
+  if (owner == null || owner < 0) return bombMat;
+  if (!bombMats.has(owner)) { const c = new THREE.Color(COLORS[owner % 8]); bombMats.set(owner, new THREE.MeshLambertMaterial({ color: c.clone().multiplyScalar(0.75), emissive: c.clone().multiplyScalar(0.18) })); }
+  return bombMats.get(owner);
+}
 const PUMAT = {
   fire: new THREE.MeshLambertMaterial({ map: iconTex('火', '#d8401f'), emissive: 0x401000 }),
   bomb: new THREE.MeshLambertMaterial({ map: iconTex('弾', '#2e5bd8'), emissive: 0x001040 }),
   speed: new THREE.MeshLambertMaterial({ map: iconTex('速', '#1f9a58'), emissive: 0x003015 }),
+  kick: new THREE.MeshLambertMaterial({ map: iconTex('蹴', '#8a3fd1'), emissive: 0x200040 }),
 };
 const puGeo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
 const blobGeo = new THREE.SphereGeometry(0.34, 20, 16);
@@ -255,7 +291,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isWall(x, y)) { cons
 
 // ---------- audio ----------
 let ac = null;
-function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); if (ac) bgmStart(); }
 function tone(freq, dur, type = 'square', vol = 0.12, slide = 0) {
   if (!ac) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -274,13 +310,76 @@ function boomSound(dist) {
   src.connect(f).connect(g).connect(ac.destination); src.start();
 }
 
+// ---------- BGM（オリジナルの短いループをその場で鳴らす） ----------
+// 音は A3=220Hz からの半音数。null は休み。8分音符×8で1小節、8小節で1周
+const LEAD = [
+  12,null,15,null,17,15,12,null,  10,null,12,null,15,null,12,10,
+  8,null,12,null,15,17,15,12,     10,null,null,10,12,null,7,null,
+  12,null,15,null,17,19,20,null,  19,17,15,null,12,null,15,17,
+  20,null,19,17,15,null,12,null,  14,null,12,null,11,null,null,null];
+const BASS_ROOT = [0, -2, -4, -2, 0, -2, -4, -5]; // A2 からの半音
+const bgm = { on: true, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
+try { bgm.on = localStorage.getItem('dokan-bgm') !== 'off'; } catch (e) {}
+function bgmNote(freq, t, dur, type, vol) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(bgm.out); o.start(t); o.stop(t + dur + 0.02);
+}
+let noiseBuf = null;
+function bgmHit(t, kind) {
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  if (kind === 'kick') {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(bgm.out); o.start(t); o.stop(t + 0.16); return;
+  }
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7000 : 1800;
+  const g = ac.createGain(); const len = kind === 'hat' ? 0.04 : 0.12;
+  g.gain.setValueAtTime(kind === 'hat' ? 0.25 : 0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  s.connect(f).connect(g).connect(bgm.out); s.start(t); s.stop(t + len + 0.01);
+}
+function bgmSched() {
+  if (!ac || !bgm.playing) return;
+  const stepLen = 60 / (bgm.fast ? 172 : 144) / 2;
+  while (bgm.next < ac.currentTime + 0.25) {
+    const st = bgm.step, t = bgm.next, beat = st % 8, bar = (st / 8) | 0;
+    const n = LEAD[st];
+    if (n !== null) bgmNote(220 * Math.pow(2, n / 12), t, stepLen * 1.6, 'square', 0.18);
+    const root = 110 * Math.pow(2, BASS_ROOT[bar] / 12);
+    bgmNote(beat % 2 ? root * 2 : root, t, stepLen * 0.9, 'triangle', 0.45);
+    if (beat === 0 || beat === 4) bgmHit(t, 'kick');
+    if (beat === 2 || beat === 6) bgmHit(t, 'snare');
+    bgmHit(t, 'hat');
+    bgm.step = (st + 1) % LEAD.length; bgm.next += stepLen;
+  }
+}
+function bgmStart() {
+  if (!ac || bgm.playing || !bgm.on) return;
+  bgm.out = ac.createGain(); bgm.out.gain.value = 0.07; bgm.out.connect(ac.destination);
+  bgm.playing = true; bgm.step = 0; bgm.next = ac.currentTime + 0.08;
+  bgm.timer = setInterval(bgmSched, 60); bgmSched();
+}
+function bgmStop() {
+  if (!bgm.playing) return;
+  bgm.playing = false; clearInterval(bgm.timer);
+  const out = bgm.out; try { out.gain.setTargetAtTime(0, ac.currentTime, 0.05); setTimeout(() => out.disconnect(), 400); } catch (e) {}
+}
+function bgmLabel() { document.querySelectorAll('.bgmb').forEach(b => b.textContent = bgm.on ? 'BGM オン' : 'BGM オフ'); }
+function bgmToggle() {
+  bgm.on = !bgm.on; try { localStorage.setItem('dokan-bgm', bgm.on ? 'on' : 'off'); } catch (e) {}
+  if (bgm.on) bgmStart(); else bgmStop(); bgmLabel();
+}
+
 // =====================================================================
 // SIM（ホストだけが動かす本物の盤面）
 // =====================================================================
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [] };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -288,16 +387,35 @@ function genGrid(density, keep) {
   return g;
 }
 function spawnClear(list) {
+  // 出発地点＋となり1マスだけ空ける（爆弾を置いて角に隠れられる広さ）
   const s = new Set();
   for (const [x, y] of list) {
     s.add(idx(x, y));
-    for (const [dx, dy] of DIRS) {
-      if (isWall(x + dx, y + dy)) continue;
-      s.add(idx(x + dx, y + dy));
-      if (!isWall(x + dx * 2, y + dy * 2)) s.add(idx(x + dx * 2, y + dy * 2));
-    }
+    for (const [dx, dy] of DIRS) if (!isWall(x + dx, y + dy)) s.add(idx(x + dx, y + dy));
   }
   return s;
+}
+// 出発地点どうしが、箱を壊さずに行き来できないか調べる
+function spawnsSealed(grid, spawns) {
+  const zone = new Map(); spawns.forEach(([x, y], i) => zone.set(idx(x, y), i));
+  for (const [sx, sy] of spawns) {
+    const seen = new Set([idx(sx, sy)]), q = [[sx, sy]];
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy, k = idx(nx, ny);
+        if (seen.has(k) || grid[ny][nx] !== 0) continue;
+        if (zone.has(k) && k !== idx(sx, sy)) return false;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+  }
+  return true;
+}
+function genBattleGrid() {
+  const keep = spawnClear(SPAWNS);
+  for (let i = 0; i < 60; i++) { const g = genGrid(0.9, keep); if (spawnsSealed(g, SPAWNS)) return g; }
+  return genGrid(1, keep);
 }
 function hideItems(rate, minBag) {
   const crates = [];
@@ -305,7 +423,7 @@ function hideItems(rate, minBag) {
   crates.sort(() => Math.random() - .5);
   const bag = minBag.slice();
   const n = Math.max(bag.length, Math.floor(crates.length * rate));
-  const cyc = ['fire', 'bomb', 'fire', 'speed', 'bomb'];
+  const cyc = ['fire', 'bomb', 'fire', 'speed', 'bomb', 'fire', 'kick', 'bomb'];
   for (let i = bag.length; i < n; i++) bag.push(cyc[i % cyc.length]);
   G.hidden = new Map(); bag.forEach((t, i) => { if (crates[i] !== undefined) G.hidden.set(crates[i], t); });
 }
@@ -344,7 +462,7 @@ function gExplode(b) {
 }
 function makeSlot(p, i, sp, prev) {
   return { id: p.id, name: p.name, bot: !!p.bot, ci: i, alive: true, wins: prev ? prev.wins : 0, sx: sp[0], sy: sp[1],
-    x: sp[0] + .5, z: sp[1] + .5, yaw: 0, mb: 1, range: 2, speed: p.bot ? 2.6 : 3.0, lastBq: p.lastBq || 0,
+    x: sp[0] + .5, z: sp[1] + .5, yaw: 0, mb: 1, range: 1, speed: p.bot ? [2.2, 2.6, 2.95][G.cpuLv | 0] : 3.0, lastBq: p.lastBq || 0,
     ai: { cx: sp[0], cy: sp[1], tx: sp[0], ty: sp[1], p: 1, think: rnd(0.2, 0.6), cool: 0 } };
 }
 function startRound() {
@@ -353,12 +471,14 @@ function startRound() {
   const nb = Math.min(G.botN, 8 - list.length);
   for (let i = 0; i < nb; i++) list.push({ id: 'cpu' + (i + 1), name: 'CPU' + (i + 1), bot: true });
   const sps = SPAWNS.slice(0, Math.max(list.length, 2)).sort(() => Math.random() - .5);
-  G.grid = genGrid(0.72, spawnClear(SPAWNS));
-  const prev = new Map(G.slots.map(s => [s.id, s]));
+  G.grid = genBattleGrid();
+  // 前の試合で優勝が決まっていたら勝ち数を0に戻す
+  const prev = G.champ >= 0 ? new Map() : new Map(G.slots.map(s => [s.id, s]));
+  G.champ = -1;
   G.slots = list.map((p, i) => makeSlot(p, i, sps[i], prev.get(p.id)));
-  hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed']);
+  hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed', 'kick', 'kick']);
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
-  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0;
+  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.tl = G.timeLimit; G.timeUp = false;
 }
 function startAdv() {
   const st = G.stage;
@@ -375,7 +495,7 @@ function startAdv() {
     if (nb.length) { const [dx, dy] = nb[(Math.random() * nb.length) | 0]; G.grid[y + dy][x + dx] = 0; }
     G.enemies.push({ cx: x, cy: y, tx: x, ty: y, p: 1, dir: [0, 0], speed: Math.min(1.1 + st * 0.15, 2.6) * rnd(.85, 1.15), dead: 0, ci: (Math.random() * 4) | 0, phase: Math.random() * 6, x: x + .5, z: y + .5 });
   }
-  hideItems(0.12, ['fire', 'fire', 'bomb', 'bomb', 'speed']);
+  hideItems(0.12, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'kick']);
   G.round++; G.phase = 'play'; G.cd = 0.8; G.winner = -1;
 }
 
@@ -401,13 +521,19 @@ function bfs(sx, sy, maxD, passFn) {
   }
   return { dist, first, order };
 }
+const CPU = [
+  { aggro: 0.45, crate: 0.35, chase: 9, margin: 0.6, slip: 0.18 },
+  { aggro: 0.8, crate: 0.55, chase: 5, margin: 0.35, slip: 0.04 },
+  { aggro: 1.0, crate: 0.7, chase: 1, margin: 0.25, slip: 0 },
+];
 function botThink(s, i) {
+  const L = CPU[G.cpuLv | 0] || CPU[1];
   const a = s.ai, d = dangerMap(), here = idx(a.cx, a.cy);
   const stepTime = 1 / s.speed;
-  const safePass = (x, y, n) => gFree(x, y) && d[idx(x, y)] > n * stepTime + 0.35;
+  const safePass = (x, y, n) => gFree(x, y) && d[idx(x, y)] > n * stepTime + L.margin;
   const goTo = k => { if (k < 0) return false; a.tx = k % W; a.ty = (k / W) | 0; a.p = 0; return true; };
   // 逃げる
-  if (d[here] < Infinity) {
+  if (d[here] < Infinity && Math.random() >= L.slip) {
     const r = bfs(a.cx, a.cy, 12, safePass);
     let best = -1, bd = 99;
     for (const k of r.order) if (d[k] === Infinity && r.dist[k] < bd && k !== here) { bd = r.dist[k]; best = k; }
@@ -419,13 +545,13 @@ function botThink(s, i) {
   // 爆弾を置く？
   const mine = G.bombs.filter(b => b.owner === i).length;
   if (mine < s.mb && a.cool <= 0) {
-    let want = DIRS.some(([dx, dy]) => G.grid[a.cy + dy][a.cx + dx] === 2) ? 0.55 : 0;
+    let want = DIRS.some(([dx, dy]) => G.grid[a.cy + dy][a.cx + dx] === 2) ? L.crate : 0;
     for (const o of G.slots) {
       if (o === s || !o.alive) continue;
       const ox = Math.floor(o.x), oz = Math.floor(o.z);
       const md = Math.abs(ox - a.cx) + Math.abs(oz - a.cy);
-      if ((ox === a.cx || oz === a.cy) && md <= s.range) { want = Math.max(want, 0.8); }
-      else if (md <= 2) want = Math.max(want, 0.4);
+      if ((ox === a.cx || oz === a.cy) && md <= s.range) { want = Math.max(want, L.aggro); }
+      else if (md <= 2) want = Math.max(want, L.aggro * 0.5);
     }
     if (want && Math.random() < want) {
       const fake = { x: a.cx, y: a.cy, range: s.range, t: 2.6 };
@@ -447,7 +573,7 @@ function botThink(s, i) {
     let sc = 1e9;
     if (G.pu.has(k)) sc = dist;
     else if (DIRS.some(([dx, dy]) => G.grid[y + dy][x + dx] === 2)) sc = dist + 3 + Math.random() * 3;
-    for (const o of G.slots) if (o !== s && o.alive) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + 5 + Math.random() * 4); }
+    for (const o of G.slots) if (o !== s && o.alive) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + L.chase + Math.random() * 4); }
     if (sc < bs) { bs = sc; best = k; }
   }
   if (best >= 0) return goTo(r.first[best]);
@@ -466,7 +592,7 @@ function updateBots(dt) {
       const pk = idx(a.cx, a.cy), pu = G.pu.get(pk);
       if (pu && pu.born <= 0) { applyPu(s, pu.type); G.pu.delete(pk); }
       a.think -= dt;
-      if (a.think <= 0) { if (!botThink(s, i)) a.think = rnd(0.1, 0.3); else a.think = rnd(0.02, 0.12); }
+      if (a.think <= 0) { const sl = [2.2, 1, 0.5][G.cpuLv | 0]; if (!botThink(s, i)) a.think = rnd(0.1, 0.3) * sl; else a.think = rnd(0.02, 0.12) * sl; }
     } else {
       if (gBombAt(a.tx, a.ty) || G.flames.has(idx(a.tx, a.ty))) { [a.cx, a.tx] = [a.tx, a.cx]; [a.cy, a.ty] = [a.ty, a.cy]; a.p = 1 - a.p; }
       a.p = Math.min(1, a.p + s.speed * dt);
@@ -478,10 +604,15 @@ function updateBots(dt) {
     if (G.flames.has(idx(Math.floor(s.x), Math.floor(s.z)))) s.alive = false;
   });
 }
+function gKick(id, dx, dy) {
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return;
+  const b = G.bombs.find(o => o.id === id); if (!b || b.vx || b.vy) return;
+  b.vx = dx; b.vy = dy; b.mt = 0.11;
+}
 function applyPu(s, type) {
   if (type === 'fire') s.range = Math.min(s.range + 1, 8);
   if (type === 'bomb') s.mb = Math.min(s.mb + 1, 6);
-  if (type === 'speed') s.speed = Math.min(s.speed + 0.45, 5.2);
+  if (type === 'speed') s.speed = Math.min(s.speed * 1.1, 5.4);
 }
 // ---- ふわふわ（冒険の敵） ----
 function updateEnemies(dt, t) {
@@ -518,6 +649,15 @@ function updateEnemies(dt, t) {
 function tickSim(dt, t) {
   if (G.phase === 'lobby') return;
   if (G.cd > 0) G.cd = Math.max(0, G.cd - dt);
+  for (const b of G.bombs) if (b.vx || b.vy) {
+    b.mt = (b.mt || 0) + dt;
+    while (b.mt >= 0.11 && (b.vx || b.vy)) {
+      b.mt -= 0.11;
+      const nx = b.x + b.vx, ny = b.y + b.vy;
+      const blocked = !G.grid[ny] || G.grid[ny][nx] !== 0 || gBombAt(nx, ny) || G.slots.some(s => s.alive && Math.floor(s.x) === nx && Math.floor(s.z) === ny);
+      if (blocked) { b.vx = b.vy = 0; } else { b.x = nx; b.y = ny; }
+    }
+  }
   for (const b of [...G.bombs]) { b.t -= dt; if (b.t <= 0) gExplode(b); }
   for (const [k, f] of G.flames) { f.t -= dt; if (f.t <= 0) G.flames.delete(k); }
   for (const [k, p] of G.pu) { if (p.born > 0) p.born -= dt; else if (G.flames.has(k)) G.pu.delete(k); }
@@ -542,17 +682,27 @@ function tickSim(dt, t) {
       if (rd === G.round) gPlaceBomb(i, x | 0, y | 0, r | 0);
     }
     if (Array.isArray(p.got)) for (const g of p.got) if (Array.isArray(g) && g[1] === G.round) G.pu.delete(g[0] | 0);
+    if (Array.isArray(p.kq)) for (const q of p.kq) {
+      if (!Array.isArray(q) || q.length < 5) continue;
+      const [id, bid, dx, dy, rd] = q;
+      if (typeof id !== 'number' || id <= (s.lastKq || 0)) continue;
+      s.lastKq = id;
+      if (rd === G.round) gKick(bid | 0, dx | 0, dy | 0);
+    }
   });
   if (G.mode === 'battle') {
     updateBots(dt);
     if (G.phase === 'play' && G.cd <= 0) {
       const alive = G.slots.filter(s => s.alive);
-      if (alive.length <= 1) {
+      if (G.timeLimit > 0) G.tl = Math.max(0, G.tl - dt);
+      if (G.timeLimit > 0 && G.tl <= 0 && alive.length > 1) {
+        G.phase = 'end'; G.endT = 3.2; G.winner = -1; G.timeUp = true;
+      } else if (alive.length <= 1) {
         G.endWait += dt;
         if (G.endWait > 0.8) {
           G.phase = 'end'; G.endT = 3.2;
           G.winner = alive.length ? G.slots.indexOf(alive[0]) : -1;
-          if (G.winner >= 0) G.slots[G.winner].wins++;
+          if (G.winner >= 0) { G.slots[G.winner].wins++; if (G.firstTo > 0 && G.slots[G.winner].wins >= G.firstTo) G.champ = G.winner; }
         }
       } else G.endWait = 0;
     } else if (G.phase === 'end') {
@@ -578,14 +728,14 @@ function snapshot() {
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy })),
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv,
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10)]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy]),
-    wn: w.winner, kb: w.kick };
+    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -594,16 +744,18 @@ function decode(o) {
   const ph = ['lobby', 'play', 'end'].includes(o.ph) ? o.ph : 'lobby';
   return {
     mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
-    g: o.g.replace(/[^012]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbs]/g, '0'),
+    g: o.g.replace(/[^012]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbsk]/g, '0'),
     bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10 })),
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
+    tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
+    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
   };
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice();
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
   g.bombs = w.bombs.map(b => ({ ...b })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
   for (let k = 0; k < W * H; k++) {
@@ -783,7 +935,7 @@ function netTick(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -796,7 +948,7 @@ try { myName = clean(localStorage.getItem('dokan-name') || ''); } catch (e) {}
 $('nameIn').value = myName;
 $('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
 
-const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 2, speed: 3.0, bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
+const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
 let app = 'title'; // title | adv | battle
 let paused = false, everLocked = false, shake = 0, world = null;
 
@@ -843,7 +995,7 @@ function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ?
 function onNewRound() {
   me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0;
   const s = world.slots.find(s => s.id === myId());
-  if (app === 'battle') { me.mb = 1; me.range = 2; me.speed = 3.0; }
+  if (app === 'battle') { me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false; }
   if (s) {
     me.alive = true; me.x = s.sx + .5; me.z = s.sy + .5;
     me.yaw = Math.atan2(-(W / 2 - me.x), -(H / 2 - me.z)); me.pitch = -0.05;
@@ -874,15 +1026,32 @@ function updateMe(dt) {
     const type = CHT[pc]; me.gotSet.add(ck);
     if (type === 'fire') me.range = Math.min(me.range + 1, 8);
     if (type === 'bomb') me.mb = Math.min(me.mb + 1, 6);
-    if (type === 'speed') me.speed = Math.min(me.speed + 0.45, 5.2);
+    if (type === 'speed') me.speed = Math.min(me.speed * 1.1, 5.4);
+    if (type === 'kick') me.kick = true;
     if (hosting) { G.pu.delete(ck); G.score += 50; } else { me.got.push([ck, me.round]); if (me.got.length > 8) me.got.shift(); }
     tone(880, 0.1, 'square', 0.1, 400);
-    showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: 'スピードアップ' }[type], 900);
+    showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: '足が1.1倍に', kick: 'キックできる！' }[type], 900);
   }
   if (world.f[ck] !== '0' && world.phase !== 'lobby') die();
   if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
 }
+function tryKick(dx, dz) {
+  if (!me.kick || me.kickCool > 0 || !world || world.phase !== 'play') return;
+  let sx = 0, sz = 0;
+  if (Math.abs(dx) > Math.abs(dz)) sx = Math.sign(dx); else sz = Math.sign(dz);
+  if (!sx && !sz) return;
+  const cx = Math.floor(me.x), cz = Math.floor(me.z), bx = cx + sx, bz = cz + sz;
+  const b = wBombAt(bx, bz); if (!b || me.ghost.has(idx(bx, bz))) return;
+  const edge = sx ? Math.abs((sx > 0 ? bx : bx + 1) - me.x) : Math.abs((sz > 0 ? bz : bz + 1) - me.z);
+  if (edge > RAD + 0.06) return;
+  me.kickCool = 0.4;
+  if (hosting) gKick(b.id, sx, sz);
+  else { me.kq.push([++me.kqSeq, b.id, sx, sz, me.round]); if (me.kq.length > 6) me.kq.shift(); }
+  tone(330, 0.07, 'triangle', 0.1, 200);
+}
 function move(dx, dz, dt) {
+  me.kickCool = Math.max(0, me.kickCool - dt);
+  tryKick(dx, dz);
   const assist = me.speed * dt;
   if (dx) {
     if (!hits(me.x + dx, me.z)) me.x += dx;
@@ -943,10 +1112,11 @@ function syncView(dt, t) {
     seen.add(b.id);
     let v = view.bombs.get(b.id);
     if (!v) {
-      const m = new THREE.Group(); const body = new THREE.Mesh(bombGeo, bombMat); m.add(body);
+      const m = new THREE.Group(); const body = new THREE.Mesh(bombGeo, app === 'battle' ? bombMatFor(b.owner) : bombMat); m.add(body);
       const fuse = new THREE.Mesh(fuseGeo, new THREE.MeshBasicMaterial({ color: 0xffd040 })); fuse.position.y = 0.33; m.add(fuse);
       m.position.set(b.x + .5, .3, b.y + .5); scene.add(m); v = { m, body, fuse, x: b.x, y: b.y }; view.bombs.set(b.id, v);
     }
+    const lb = Math.min(1, dt * 14); v.m.position.x += (b.x + .5 - v.m.position.x) * lb; v.m.position.z += (b.y + .5 - v.m.position.z) * lb; v.x = b.x; v.y = b.y;
     const pulse = 1 + Math.sin(t * (b.t < 0.8 ? 30 : 10)) * 0.07; v.body.scale.set(pulse, pulse, pulse);
     v.fuse.material.color.setHex(Math.sin(t * 20) > 0 ? 0xffd040 : 0xff5020);
   }
@@ -1036,7 +1206,8 @@ function updateHud() {
     $('stats').innerHTML = chip('ステージ', G.stage) + chip('残機', G.lives) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('点', G.score);
     $('board').hidden = true;
   } else if (app === 'battle') {
-    $('stats').innerHTML = chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd);
+    const tl = Math.ceil(world.tl || 0), tTxt = world.timeLimit > 0 ? Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0') : 'なし';
+    $('stats').innerHTML = chip('残り', tTxt) + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
     const b = $('board'); b.hidden = world.phase === 'lobby' || !world.slots.length; b.textContent = '';
     world.slots.forEach((s, i) => {
       const p = s.bot ? null : peerPresence(s.id);
@@ -1085,10 +1256,20 @@ function renderLobby() {
 }
 function renderLobbyRest(humans, nb, botN, hostId) {
   $('botN').textContent = botN;
+  const tlim = hosting ? G.timeLimit : (R ? R.timeLimit : 120);
+  const fto = hosting ? G.firstTo : (R ? R.firstTo : 3);
+  const clv = hosting ? G.cpuLv : (R ? R.cpuLv : 1);
+  document.querySelectorAll('.cbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.c === clv)));
+  $('cpuCtl').hidden = !hosting;
+  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
+  document.querySelectorAll('.fbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.f === fto)));
+  $('timeCtl').hidden = !hosting; $('matchCtl').hidden = !hosting;
+  $('timeInfo').hidden = hosting;
+  $('timeInfo').textContent = '制限時間：' + (tlim ? tlim / 60 + '分' : 'なし') + '　勝負：' + (fto === 1 ? '1本勝負' : fto ? fto + '先' : 'ずっと') + '　CPU：' + ['よわい', 'ふつう', 'つよい'][clv];
   $('hostCtl').hidden = !hosting;
   $('roundBtn').hidden = !hosting;
   $('roundBtn').disabled = Math.min(8, humans.length) + nb < 2;
-  $('roundBtn').textContent = world && world.round > 0 ? '次のラウンド' : 'はじめる';
+  $('roundBtn').textContent = !world || world.round === 0 ? 'はじめる' : world.champ >= 0 ? '新しい試合をはじめる' : '次のラウンド';
   const wm = $('waitMsg');
   if (!hosting) {
     wm.hidden = false;
@@ -1096,7 +1277,7 @@ function renderLobbyRest(humans, nb, botN, hostId) {
     wm.textContent = hp ? `ホストの「${clean(hp.n) || '名なし'}」さんが始めるのを待っています。` : 'ホストを探しています…';
   } else wm.hidden = Math.min(8, humans.length) + nb >= 2 ? true : (wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってください。', false);
   if (world && world.round > 0 && world.phase === 'lobby') {
-    $('lobbyTitle').textContent = world.winner >= 0 && world.slots[world.winner] ? `ラウンド${world.round}は「${world.slots[world.winner].name}」の勝ち` : `ラウンド${world.round}は引き分け`;
+    $('lobbyTitle').textContent = world.champ >= 0 && world.slots[world.champ] ? `「${world.slots[world.champ].name}」の優勝！` : world.winner >= 0 && world.slots[world.winner] ? `ラウンド${world.round}は「${world.slots[world.winner].name}」の勝ち` : (world.timeUp ? `ラウンド${world.round}は時間切れで引き分け` : `ラウンド${world.round}は引き分け`);
   } else $('lobbyTitle').textContent = '対戦ロビー';
 }
 
@@ -1108,6 +1289,7 @@ addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); placeBomb(); }
+  if (e.code === 'KeyM') { audio(); bgmToggle(); }
   if (e.code === 'Escape' && app === 'adv' && !everLocked) pause();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1154,7 +1336,7 @@ function toTitle() {
 }
 function startAdvMode() {
   audio(); leaveRoom(); app = 'adv'; paused = false;
-  G = newG('adv'); G.stage = 1; G.lives = 3; me.mb = 1; me.range = 2; me.speed = 3.0;
+  G = newG('adv'); G.stage = 1; G.lives = 3; me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false;
   clearView(); lastRound = -1; startAdv(); world = snapshot();
   $('titleOv').hidden = true; $('overOv').hidden = true;
   if (!isTouch) { lock(); $('hint').textContent = 'マウスが動かないときは画面をドラッグ。←→キーでも向きを変えられます'; }
@@ -1182,6 +1364,11 @@ $('backBtn').addEventListener('click', toTitle);
 $('roomBtn').addEventListener('click', async () => { G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
 $('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
 $('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
+document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
+document.querySelectorAll('.fbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.firstTo = +b.dataset.f; renderLobby(); } }));
+document.querySelectorAll('.cbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.cpuLv = +b.dataset.c; renderLobby(); } }));
+$('bgmBtn').addEventListener('click', () => { audio(); bgmToggle(); });
+$('bgmBtn2').addEventListener('click', () => { audio(); bgmToggle(); });
 $('roundBtn').addEventListener('click', () => { if (!hosting) return; audio(); startRound(); if (!isTouch) lock(); });
 
 // =====================================================================
@@ -1197,7 +1384,7 @@ function drawMini(t) {
     const p = world.p[k]; if (p !== '0') { mc.fillStyle = p === 'f' ? '#ff6a3a' : p === 'b' ? '#5f8cff' : '#3fd47f'; mc.fillRect(x * cs + 3, y * cs + 3, 4, 4); }
     if (world.f[k] !== '0') { mc.fillStyle = `rgba(255,170,40,${0.4 + world.f[k] / 10})`; mc.fillRect(x * cs, y * cs, cs, cs); }
   }
-  for (const b of world.bombs) { mc.fillStyle = Math.sin(t * 16) > 0 || b.t > 1 ? '#111' : '#ff3b2a'; mc.beginPath(); mc.arc(b.x * cs + 5, b.y * cs + 5, 3.5, 0, 7); mc.fill(); }
+  for (const b of world.bombs) { mc.fillStyle = Math.sin(t * 16) > 0 || b.t > 1 ? (app === 'battle' ? COLORS[b.owner % 8] : '#111') : '#ff3b2a'; mc.beginPath(); mc.arc(b.x * cs + 5, b.y * cs + 5, 3.5, 0, 7); mc.fill(); }
   for (const e of world.en) if (!e.dead) { mc.fillStyle = '#e07bff'; mc.beginPath(); mc.arc(e.x * cs, e.z * cs, 3.5, 0, 7); mc.fill(); }
   if (world.phase !== 'lobby') for (const [id, a] of view.avatars) if (a.visible) {
     const i = world.slots.findIndex(s => s.id === id); mc.fillStyle = COLORS[i % 8];
@@ -1211,6 +1398,7 @@ function drawMini(t) {
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (app === 'battle') netTick(dt);
+  bgm.fast = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl < 30);
   if (app === 'battle' && !hosting && R && R.kick && myId() !== 'me' && R.kick.includes(myId())) { toTitle(); showMsg('ホストに部屋から外されました', 4000); }
   if (!paused && (app === 'adv' || (app === 'battle' && hosting))) tickSim(dt, t);
   if (app === 'adv' || hosting || app === 'title') world = snapshot(); else if (R) world = R;
@@ -1223,7 +1411,8 @@ function frame(now) {
         if (world.phase === 'play') { $('lobbyOv').hidden = true; if (!isTouch && !locked()) $('hint').textContent = '画面をクリックすると視点を動かせます'; }
         if (world.phase === 'end') {
           const w = world.slots[world.winner];
-          showMsg(w ? (w.id === myId() ? 'あなたの勝ち！' : `${w.name} の勝ち！`) : '引き分け', 3000);
+          const champ = world.champ >= 0 && world.champ === world.winner;
+          showMsg(w ? (w.id === myId() ? (champ ? 'あなたの優勝！' : 'あなたの勝ち！') : `${w.name} の${champ ? '優勝' : '勝ち'}！`) : (world.timeUp ? '時間切れ！引き分け' : '引き分け'), 3000);
           if (w && w.id === myId()) { tone(523, 0.15); setTimeout(() => tone(784, 0.3), 150); }
         }
         if (world.phase === 'lobby' && lastPhase) { if (document.exitPointerLock && locked()) document.exitPointerLock(); $('lobbyOv').hidden = false; me.alive = false; $('hint').textContent = ''; }
@@ -1275,6 +1464,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 toTitle();
+bgmLabel();
 requestAnimationFrame(frame);
 })();
 </script>
