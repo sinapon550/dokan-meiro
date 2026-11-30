@@ -224,7 +224,7 @@ $('wrap').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0f16);
 scene.fog = new THREE.Fog(0x0b0f16, 4, 14);
-const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 80);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.03, 80);
 camera.rotation.order = 'YXZ';
 scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x2a1f14, 0.75));
 const sun = new THREE.DirectionalLight(0xfff0d8, 0.55); sun.position.set(4, 10, 6); scene.add(sun);
@@ -994,7 +994,7 @@ function solidAt(cx, cy) {
   if ((wBombAt(cx, cy) || me.pending.some(p => p.x === cx && p.y === cy)) && !me.ghost.has(idx(cx, cy))) return true;
   return false;
 }
-const RAD = 0.27;
+const RAD = 0.3;
 const corners = (px, pz) => [[px - RAD, pz - RAD], [px + RAD, pz - RAD], [px - RAD, pz + RAD], [px + RAD, pz + RAD]];
 const hits = (px, pz) => corners(px, pz).some(([a, b]) => solidAt(Math.floor(a), Math.floor(b)));
 function wBlast(b) {
@@ -1040,6 +1040,18 @@ function updateMe(dt) {
   const canMove = me.alive && world.phase !== 'lobby' && world.cd <= 0 && !paused;
   if (keys.ArrowLeft || keys.KeyQ) me.yaw += 2.6 * dt;
   if (keys.ArrowRight || keys.KeyE) me.yaw -= 2.6 * dt;
+  // 動けなくなる防止①：自分の体にかかっている爆弾（けった爆弾・ほかの人の爆弾が止まった時など）は、出ていくまですり抜けられる
+  for (const [a, c] of corners(me.x, me.z)) { const bx = Math.floor(a), bz = Math.floor(c); if (wBombAt(bx, bz) || me.pending.some(p => p.x === bx && p.y === bz)) me.ghost.add(idx(bx, bz)); }
+  // 動けなくなる防止②：壁や箱にめりこんでいたら、近くの空いているマスの真ん中へ戻す
+  if (me.alive && corners(me.x, me.z).some(([a, c]) => wCell(Math.floor(a), Math.floor(c)) !== '0')) {
+    const cx = Math.floor(me.x), cz = Math.floor(me.z);
+    const cand = [[0, 0], ...DIRS].map(([dx, dz]) => [cx + dx, cz + dz]).filter(([x, z]) => wCell(x, z) === '0');
+    if (cand.length) {
+      cand.sort((p, q) => Math.hypot(p[0] + .5 - me.x, p[1] + .5 - me.z) - Math.hypot(q[0] + .5 - me.x, q[1] + .5 - me.z));
+      const [x, z] = cand[0], ax = x + .5 - me.x, az = z + .5 - me.z, d = Math.hypot(ax, az), st = Math.min(d, 3 * dt);
+      if (d > 0.001) { me.x += ax / d * st; me.z += az / d * st; }
+    }
+  }
   if (canMove) {
     let f = 0, s = 0;
     if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
@@ -1362,7 +1374,11 @@ cvs.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', () => { dragging = false; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
-function look(dx, dy, s) { me.yaw -= dx * s; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch - dy * s)); }
+// マウスがたまに大きく飛ぶ（ブラウザの不具合）ので、1回で大きすぎる動きは捨てる。上下は見すぎないように抑える
+function look(dx, dy, s) {
+  if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
+  me.yaw -= dx * s; me.pitch = Math.max(-0.9, Math.min(0.7, me.pitch - dy * s));
+}
 const joy = { id: null, x: 0, y: 0, vx: 0, vy: 0 }, lookT = { id: null, x: 0, y: 0 };
 const joyEl = $('joy'), knob = $('knob');
 joyEl.addEventListener('pointerdown', e => { e.preventDefault(); audio(); joy.id = e.pointerId; const r = joyEl.getBoundingClientRect(); joy.x = r.left + r.width / 2; joy.y = r.top + r.height / 2; joyMove(e); joyEl.setPointerCapture(e.pointerId); });
