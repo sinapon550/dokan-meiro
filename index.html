@@ -110,6 +110,8 @@ kbd{font-family:var(--body);font-weight:700;background:#1c2331;border:1px solid 
 .setRow label.f{min-width:11em;flex:1;}
 .setRow input[type=range]{width:100%;accent-color:var(--accent);}
 .volVal,.sensVal{color:var(--fg);font-variant-numeric:tabular-nums;}
+.or{font-size:13px;color:var(--muted);align-self:center;}
+#wordIn{width:7.5em;font-family:var(--display);letter-spacing:.15em;font-size:18px;}
 label.f{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;}
 input[type=text]{font:inherit;font-size:15px;background:#161c28;color:var(--fg);border:1px solid #2e3850;border-radius:6px;padding:8px 10px;width:12em;max-width:100%;}
 input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
@@ -130,6 +132,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 .plist .w{color:var(--accent);font-variant-numeric:tabular-nums;}
 .status{font-size:12px;color:var(--muted);margin:0 0 14px;}
 #roomBig{display:flex;align-items:baseline;gap:12px;background:#121825;border:2px solid var(--accent);border-radius:10px;padding:8px 16px;margin:0 0 14px;width:max-content;max-width:100%;}
+#roomBig button{font-size:13px;padding:6px 10px;align-self:center;}
 #roomBig span{font-size:14px;color:var(--muted);font-weight:700;}
 #roomBig b{font-family:var(--display);font-weight:400;font-size:clamp(34px,9vw,52px);letter-spacing:.12em;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums;}
 #touch{display:none;}
@@ -199,13 +202,15 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <p class="sub">箱だらけの迷路を自分の目線で歩いて、爆弾で道をひらく一人称アクション。</p>
     <div class="row">
       <label class="f" for="nameIn">名前（対戦で表示）<input type="text" id="nameIn" maxlength="10" placeholder="なまえ"></label>
-      <label class="f" for="wordIn">合言葉（みんなで同じ言葉を入れる）<input type="text" id="wordIn" maxlength="24" placeholder="例：ねこまつり" autocomplete="off"></label>
-    </div>
-    <p class="status" id="wordWarn" hidden>合言葉が空です。このまま進むと、あなただけの部屋になります。友だちと遊ぶときは、全員で同じ合言葉を入れてから「対戦」を押してください。</p>
-    <div class="row" hidden>
     </div>
     <div class="row">
-      <button class="go" id="battleBtn" type="button">対戦（8人まで）</button>
+      <button class="go" id="battleBtn" type="button">部屋を作る</button>
+      <span class="or">または</span>
+      <label class="f" for="wordIn">友だちの部屋番号<input type="text" id="wordIn" inputmode="numeric" maxlength="5" placeholder="5けたの数字" autocomplete="off"></label>
+      <button class="go" id="joinBtn" type="button" style="align-self:flex-end">入る</button>
+    </div>
+    <p class="status" id="wordWarn" hidden>部屋番号は5けたの数字です。部屋を作った人の画面に大きく出ています。</p>
+    <div class="row">
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
       <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
     </div>
@@ -236,11 +241,8 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="overlay" id="lobbyOv" hidden>
   <div class="card">
     <h2 id="lobbyTitle">対戦ロビー</h2>
-    <div id="roomBig" hidden><span>部屋番号</span><b id="roomBigNo">----</b></div>
-    <div class="row">
-      <label class="f" for="roomIn">合言葉（同じ合言葉を入れた人だけが同じ部屋に入れます）<input type="text" id="roomIn" maxlength="24" autocomplete="off"></label>
-      <button class="sec" id="roomBtn" type="button" style="align-self:flex-end">この合言葉で入る</button>
-    </div>
+    <div id="roomBig" hidden><span>部屋番号</span><b id="roomBigNo">-----</b><button class="sec" id="copyNo" type="button">コピー</button></div>
+    <input type="hidden" id="roomIn">
     <p class="status" id="netStatus">つないでいます…</p>
     <p class="status" id="rateInfo"></p>
     <div class="plist" id="plist"></div>
@@ -1363,15 +1365,15 @@ async function roomKey(word) {
   }
 }
 async function joinRoom(word) {
-  word = String(word || '').trim().slice(0, 24);
-  if (!word) { word = 'dokan' + String(Math.floor(1000 + Math.random() * 9000)); }
+  word = String(word || '').replace(/[^0-9]/g, '').slice(0, 5);
+  if (word.length !== 5) word = String(Math.floor(10000 + Math.random() * 90000));
   $('roomIn').value = word;
   await roomReady;
   if (nr && nr !== roomApi && nr.leave) { try { await nr.leave(); } catch (e) {} }
   nr = null;
   if (!roomApi) { netState = 'off'; hosting = true; myPeer = 'me'; return; }
   netState = 'joining';
-  const key = await roomKey(word); roomNo = key.slice(0, 4).toUpperCase(); joinedAt = performance.now();
+  const key = await roomKey('room:' + word); roomNo = word; joinedAt = performance.now();
   try { nr = await roomApi.join('dokan-' + key); netState = 'on'; }
   catch (e) { nr = roomApi; netState = 'lobby'; }
   hosting = false; R = null; noHostT = 0;
@@ -1419,8 +1421,8 @@ function netTick(dt) {
 let myName = '';
 try { myName = clean(localStorage.getItem('dokan-name') || ''); } catch (e) {}
 $('nameIn').value = myName;
-try { $('wordIn').value = localStorage.getItem('dokan-word') || ''; } catch (e) {}
-$('wordIn').addEventListener('input', () => { $('wordWarn').hidden = true; try { localStorage.setItem('dokan-word', $('wordIn').value.trim().slice(0, 24)); } catch (e) {} });
+$('wordIn').addEventListener('input', () => { $('wordWarn').hidden = true; $('wordIn').value = $('wordIn').value.replace(/[^0-9０-９]/g, '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).slice(0, 5); });
+$('wordIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
 
 const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, vx: 0, vz: 0, warpLock: -1, ride: -1, rideCool: 0, jy: 0, jv: 0, jumpReq: false, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
@@ -2054,14 +2056,14 @@ function renderLobby() {
   const botN = hosting ? G.botN : (R ? R.botN : 3);
   const nb = Math.min(botN, 8 - Math.min(8, humans.length));
   const hostId = hosting ? myId() : (others().find(p => p.presence.w) || {}).peer;
-  $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '----';
+  $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '-----';
   const st = $('netStatus');
   if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
   else if (netState === 'joining') st.textContent = '部屋に入っています…';
   else if (netKind === 'p2p' && nr && !nr.connected()) st.textContent = performance.now() - joinedAt > 10000
     ? 'ほかの人とつながりません。ネットの環境によっては直接つながらないことがあります。ページを読み込み直すか、別の回線（スマホのテザリングなど）で試してください。'
     : 'つないでいます…';
-  else st.textContent = `いま${humans.length}人。同じ合言葉を入れた人は、みんな上の番号になります。番号がちがう人は、合言葉が少しちがうか古いページのままです（読み込み直してください）。`;
+  else st.textContent = `いま${humans.length}人。この部屋番号を友だちに伝えると、タイトル画面の「友だちの部屋番号」から入れます。`;
   const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
   const pl = $('plist');
   const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId), rateOf(h.id)]), nb, hostId, hosting, hosting ? G.handoff : null, [...wins], hosting ? G.teamMode : (R ? R.teamMode : 0), hosting ? G.cpuLv : (R ? R.cpuLv : 1)]);
@@ -2219,11 +2221,10 @@ function startAdvMode() {
   if (!isTouch) { lock(); $('hint').textContent = 'マウスが動かないときは画面をドラッグ。←→キーでも向きを変えられます'; }
   showMsg('ステージ 1', 1200);
 }
-async function startBattleMode() {
-  const w = $('wordIn').value.trim();
-  if (!w && $('wordWarn').hidden) { $('wordWarn').hidden = false; $('wordIn').focus(); return; }
+// 部屋を作る＝新しい5けたの番号。入る＝友だちの番号
+async function startBattleMode(code) {
   $('wordWarn').hidden = true;
-  $('roomIn').value = w;
+  $('roomIn').value = typeof code === 'string' ? code : '';
   audio(); app = 'battle'; paused = false;
   G = newG('battle'); world = snapshot(); clearView(); lastRound = -1; lastPhase = 'lobby';
   me.alive = false; me.round = -1;
@@ -2244,13 +2245,14 @@ function openMenu() {
 function closeMenu() { $('pauseOv').hidden = true; if (paused) { paused = false; last = performance.now(); } if (!isTouch) lock(); }
 function resume() { closeMenu(); }
 $('advBtn').addEventListener('click', startAdvMode);
-$('battleBtn').addEventListener('click', startBattleMode);
+$('battleBtn').addEventListener('click', () => startBattleMode(''));
+$('joinBtn').addEventListener('click', () => { const c = $('wordIn').value.replace(/[^0-9]/g, ''); if (c.length !== 5) { $('wordWarn').hidden = false; $('wordIn').focus(); return; } startBattleMode(c); });
+$('copyNo').addEventListener('click', () => { const t = roomNo; const done = () => { $('copyNo').textContent = 'コピーしました'; setTimeout(() => $('copyNo').textContent = 'コピー', 1500); }; try { navigator.clipboard.writeText(t).then(done, () => {}); } catch (e) {} });
 $('resumeBtn').addEventListener('click', resume);
 $('quitBtn').addEventListener('click', toTitle);
 $('retryBtn').addEventListener('click', startAdvMode);
 $('overBack').addEventListener('click', toTitle);
 $('backBtn').addEventListener('click', toTitle);
-$('roomBtn').addEventListener('click', async () => { $('wordIn').value = $('roomIn').value.trim(); try { localStorage.setItem('dokan-word', $('wordIn').value); } catch (e) {} G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
 $('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
 $('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
 document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
