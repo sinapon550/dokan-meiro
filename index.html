@@ -209,8 +209,11 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 #roomBig b{font-family:var(--display);font-weight:400;font-size:clamp(34px,9vw,52px);letter-spacing:.12em;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums;}
 #touch{display:none;}
 .touch #touch{display:block;}
-#joy{position:fixed;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);}
-#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.3);}
+#joy{position:fixed;left:0;bottom:0;width:42vw;height:62vh;touch-action:none;}
+#joyBase{position:absolute;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:140px;height:140px;margin:0;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);pointer-events:none;}
+#joy.on #joyBase{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);}
+#knob{position:absolute;left:42px;top:42px;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.32);}
+#touch button{touch-action:none;}
 #kickBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 20px);bottom:calc(140px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;background:#5b2f8a;color:var(--fg);font-family:var(--display);font-size:11px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #jumpBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 96px);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;background:#2c3a55;color:var(--fg);font-family:var(--display);font-size:12px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #bombBtn{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#2a1700;font-family:var(--display);font-size:16px;border:0;box-shadow:0 4px 0 #8a5300;}
@@ -266,7 +269,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 </div>
 
 <div id="touch">
-  <div id="joy"><div id="knob"></div></div>
+  <div id="joy"><div id="joyBase"><div id="knob"></div></div></div>
   <button id="bombBtn" type="button">爆弾</button>
   <button id="jumpBtn" type="button">ジャンプ</button>
   <button id="kickBtn" type="button">キック</button>
@@ -1209,14 +1212,27 @@ function recordDeaths() {
   });
 }
 // やられた人（観戦中）が置ける小さな爆弾：火力1・5秒に1回
-const GHOST_EVERY = 5;
+const GHOST_EVERY = 10;
+const GHOST_NEAR = 2;   // 生きている人からこのマス数（たて＋よこ）以内には置けない
+function livingPos(w) {
+  w = w || G; const out = [];
+  (w.slots || []).forEach(s => {
+    if (!s.alive) return;
+    if (s.bot) { out.push([s.x, s.z]); return; }
+    if (s.id === myId()) { if (me.alive) out.push([me.x, me.z]); return; }
+    const p = peerPresence(s.id); if (p && typeof p.x === 'number' && p.a === 1) out.push([p.x, p.z]);
+  });
+  return out;
+}
+const nearLiving = (x, y, w) => livingPos(w).some(([px, pz]) => Math.abs(Math.floor(px) - x) + Math.abs(Math.floor(pz) - y) <= GHOST_NEAR);
 function gPlaceGhost(owner, x, y) {
   if (G.phase !== 'play' || G.cd > 0) return false;
   const s = G.slots[owner]; if (!s || s.alive) return false;
   if ((G.clock || 0) - (s.lastGhost == null ? -99 : s.lastGhost) < GHOST_EVERY - 0.2) return false;
   if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || G.grid[y][x] !== 0 || gBombAt(x, y)) return false;
+  if (nearLiving(x, y)) return false;
   s.lastGhost = G.clock || 0;
-  G.bombs.push({ id: ++G.bombSeq, x, y, range: 1, owner, t: FUSE, ghost: true });
+  G.bombs.push({ id: ++G.bombSeq, x, y, range: 1, owner, t: FUSE + 1, ghost: true });
   return true;
 }
 function gKick(id, dx, dy) {
@@ -1828,6 +1844,7 @@ function ghostPlace(cx, cy) {
   if (me.ghostCool > 0) { showNotice('つぎの爆弾まで あと' + Math.ceil(me.ghostCool) + '秒', 900); return true; }
   const [x, y] = c;
   if (wCell(x, y) !== '0' || wBombAt(x, y)) { showNotice('そこには置けません', 800); return true; }
+  if (nearLiving(x, y, world)) { showNotice('生きている人の近く（2マス以内）には置けません', 1100); return true; }
   const si = mySlotIdx();
   if (hosting) { if (!gPlaceGhost(si, x, y)) return true; }
   else { me.gb.push([++me.gbSeq, x, y, me.round]); if (me.gb.length > 4) me.gb.shift(); }
@@ -1839,10 +1856,10 @@ function updateGhostUI(dt) {
   const g = isGhost();
   ghostMark.visible = g && !!ghostHover;
   if (g && ghostHover) {
-    const [x, y] = ghostHover, ok = me.ghostCool <= 0 && wCell(x, y) === '0' && !wBombAt(x, y);
+    const [x, y] = ghostHover, ok = me.ghostCool <= 0 && wCell(x, y) === '0' && !wBombAt(x, y) && !nearLiving(x, y, world);
     ghostMark.position.set(x + .5, 0.07 + liftAt(x + .5, y + .5), y + .5); ghostMark.material.color.setHex(ok ? 0x40ff80 : 0x888888);
   }
-  if (g) $('hint').textContent = me.ghostCool > 0 ? `観戦中：つぎの爆弾まで あと${Math.ceil(me.ghostCool)}秒` : '観戦中：クリック（タップ）した場所に小さな爆弾を置けます（5秒に1回）';
+  if (g) $('hint').textContent = me.ghostCool > 0 ? `観戦中：つぎの爆弾まで あと${Math.ceil(me.ghostCool)}秒` : '観戦中：クリック（タップ）した場所に小さな爆弾を置けます（10秒に1回・生きている人の2マス以内は不可）';
   else if ($('hint').textContent.startsWith('観戦中')) $('hint').textContent = '';
   // 観戦が始まったらマウスを自由にする
   if (g && locked() && document.exitPointerLock) document.exitPointerLock();
@@ -2687,11 +2704,33 @@ function look(dx, dy, s) {
 }
 const joy = { id: null, x: 0, y: 0, vx: 0, vy: 0 }, lookT = { id: null, x: 0, y: 0 };
 const joyEl = $('joy'), knob = $('knob');
-joyEl.addEventListener('pointerdown', e => { e.preventDefault(); audio(); joy.id = e.pointerId; const r = joyEl.getBoundingClientRect(); joy.x = r.left + r.width / 2; joy.y = r.top + r.height / 2; joyMove(e); joyEl.setPointerCapture(e.pointerId); });
+const joyBase = $('joyBase');
+joyEl.addEventListener('pointerdown', e => {
+  e.preventDefault(); audio();
+  if (isGhost()) { ghostPlace(e.clientX, e.clientY); return; }   // 観戦中は左側も爆弾を置く場所
+  if (joy.id !== null) return;
+  joy.id = e.pointerId; joy.x = e.clientX; joy.y = e.clientY;
+  // さわった場所にスティックの台を動かす
+  const zr = joyEl.getBoundingClientRect();
+  joyBase.style.left = (e.clientX - zr.left - 70) + 'px'; joyBase.style.top = (e.clientY - zr.top - 70) + 'px'; joyBase.style.bottom = 'auto';
+  joyEl.classList.add('on'); joyMove(e);
+  try { joyEl.setPointerCapture(e.pointerId); } catch (err) {}
+});
 joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
-const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = null; joy.vx = joy.vy = 0; knob.style.transform = ''; } };
+const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = null; joy.vx = joy.vy = 0; knob.style.transform = ''; joyBase.style.left = joyBase.style.top = joyBase.style.bottom = ''; joyEl.classList.remove('on'); } };
 joyEl.addEventListener('pointerup', joyEnd); joyEl.addEventListener('pointercancel', joyEnd);
-function joyMove(e) { let dx = e.clientX - joy.x, dy = e.clientY - joy.y; const d = Math.hypot(dx, dy), m = 45; if (d > m) { dx *= m / d; dy *= m / d; } joy.vx = dx / m; joy.vy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+function joyMove(e) {
+  let dx = e.clientX - joy.x, dy = e.clientY - joy.y; const d = Math.hypot(dx, dy), m = 55;
+  // 指が台の外まで行ったら台ごとついてくる（遠くまで引っぱっても向きがずれない）
+  if (d > m * 1.6) {
+    const k = (d - m * 1.6) / d; joy.x += dx * k; joy.y += dy * k; dx = e.clientX - joy.x; dy = e.clientY - joy.y;
+    const zr = joyEl.getBoundingClientRect(); joyBase.style.left = (joy.x - zr.left - 70) + 'px'; joyBase.style.top = (joy.y - zr.top - 70) + 'px'; joyBase.style.bottom = 'auto';
+  }
+  const d2 = Math.hypot(dx, dy); let kx = dx, ky = dy; if (d2 > m) { kx *= m / d2; ky *= m / d2; }
+  const dead = 8, mag = d2 < dead ? 0 : Math.min(1, (d2 - dead) / (m - dead));
+  joy.vx = d2 ? dx / d2 * mag : 0; joy.vy = d2 ? dy / d2 * mag : 0;
+  knob.style.transform = `translate(${kx}px,${ky}px)`;
+}
 cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; audio(); if (ghostPlace(e.clientX, e.clientY)) return; lookT.id = e.pointerId; lookT.x = e.clientX; lookT.y = e.clientY; });
 cvs.addEventListener('pointermove', e => { if (e.pointerId !== lookT.id) return; look(e.clientX - lookT.x, e.clientY - lookT.y, 0.006); lookT.x = e.clientX; lookT.y = e.clientY; });
 const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
