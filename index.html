@@ -1042,6 +1042,17 @@ function recordDeaths() {
     sl.wasAlive = sl.alive;
   });
 }
+// やられた人（観戦中）が置ける小さな爆弾：火力1・5秒に1回
+const GHOST_EVERY = 5;
+function gPlaceGhost(owner, x, y) {
+  if (G.phase !== 'play' || G.cd > 0) return false;
+  const s = G.slots[owner]; if (!s || s.alive) return false;
+  if ((G.clock || 0) - (s.lastGhost == null ? -99 : s.lastGhost) < GHOST_EVERY - 0.2) return false;
+  if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || G.grid[y][x] !== 0 || gBombAt(x, y)) return false;
+  s.lastGhost = G.clock || 0;
+  G.bombs.push({ id: ++G.bombSeq, x, y, range: 1, owner, t: FUSE, ghost: true });
+  return true;
+}
 function gKick(id, dx, dy) {
   if (Math.abs(dx) + Math.abs(dy) !== 1) return;
   const b = G.bombs.find(o => o.id === id); if (!b || b.vx || b.vy) return;
@@ -1128,6 +1139,13 @@ function tickSim(dt, t) {
       if (typeof id !== 'number' || id <= (s.lastKq || 0)) continue;
       s.lastKq = id;
       if (rd === G.round) gKick(bid | 0, dx | 0, dy | 0);
+    }
+    if (Array.isArray(p.gb)) for (const q of p.gb) {
+      if (!Array.isArray(q) || q.length < 4) continue;
+      const [id, x, y, rd] = q;
+      if (typeof id !== 'number' || id <= (s.lastGb || 0)) continue;
+      s.lastGb = id;
+      if (rd === G.round) gPlaceGhost(i, x | 0, y | 0);
     }
   });
   if (G.mode === 'battle') {
@@ -1417,7 +1435,7 @@ function netTick(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, rc: me.ride, w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, rc: me.ride, gb: me.gb, w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -1432,7 +1450,7 @@ $('wordIn').addEventListener('input', () => { $('wordWarn').hidden = true; $('wo
 $('wordIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
 
-const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, vx: 0, vz: 0, warpLock: -1, ride: -1, rideCool: 0, jy: 0, jv: 0, jumpReq: false, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
+const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, gb: [], gbSeq: 0, ghostCool: 0, vx: 0, vz: 0, warpLock: -1, ride: -1, rideCool: 0, jy: 0, jv: 0, jumpReq: false, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
 let app = 'title'; // title | adv | battle
 let paused = false, everLocked = false, shake = 0, world = null;
 
@@ -1488,7 +1506,7 @@ function showNotice(t, ms, cls) { const n = $('notice'); n.textContent = t; n.cl
 function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 function onNewRound() {
-  me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0; me.seen = new Uint8Array(W * H); me.vx = 0; me.vz = 0; me.warpLock = -1; me.ride = -1; me.rideCool = 0;
+  me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0; me.seen = new Uint8Array(W * H); me.ghostCool = 0; me.vx = 0; me.vz = 0; me.warpLock = -1; me.ride = -1; me.rideCool = 0;
   const s = world.slots.find(s => s.id === myId());
   if (app === 'battle') { me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false; }
   if (s) {
@@ -1578,6 +1596,45 @@ function updateMe(dt) {
   if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
   if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby') die('穴に落ちた！');
   if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
+}
+// ---- 観戦中に爆弾を置く ----
+function isGhost() { return app === 'battle' && world && world.phase === 'play' && !me.alive && me.dieT <= 0 && me.round === world.round && mySlotIdx() >= 0; }
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
+function cellAtScreen(cx, cy) {
+  const r = cvs.getBoundingClientRect();
+  ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1));
+  ray.setFromCamera(ndc, camera);
+  if (!ray.ray.intersectPlane(groundPlane, hitP)) return null;
+  const x = Math.floor(hitP.x), y = Math.floor(hitP.z);
+  return x < 1 || y < 1 || x >= W - 1 || y >= H - 1 ? null : [x, y];
+}
+let ghostHover = null;
+const ghostMark = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true, opacity: 0.5, depthWrite: false }));
+ghostMark.rotation.x = -Math.PI / 2; ghostMark.visible = false; scene.add(ghostMark);
+function ghostPlace(cx, cy) {
+  if (!isGhost()) return false;
+  const c = cellAtScreen(cx, cy); if (!c) return true;
+  if (me.ghostCool > 0) { showNotice('つぎの爆弾まで あと' + Math.ceil(me.ghostCool) + '秒', 900); return true; }
+  const [x, y] = c;
+  if (wCell(x, y) !== '0' || wBombAt(x, y)) { showNotice('そこには置けません', 800); return true; }
+  const si = mySlotIdx();
+  if (hosting) { if (!gPlaceGhost(si, x, y)) return true; }
+  else { me.gb.push([++me.gbSeq, x, y, me.round]); if (me.gb.length > 4) me.gb.shift(); }
+  me.ghostCool = GHOST_EVERY; tone(260, 0.1, 'triangle', 0.1, -60);
+  return true;
+}
+function updateGhostUI(dt) {
+  me.ghostCool = Math.max(0, (me.ghostCool || 0) - dt);
+  const g = isGhost();
+  ghostMark.visible = g && !!ghostHover;
+  if (g && ghostHover) {
+    const [x, y] = ghostHover, ok = me.ghostCool <= 0 && wCell(x, y) === '0' && !wBombAt(x, y);
+    ghostMark.position.set(x + .5, 0.07, y + .5); ghostMark.material.color.setHex(ok ? 0x40ff80 : 0x888888);
+  }
+  if (g) $('hint').textContent = me.ghostCool > 0 ? `観戦中：つぎの爆弾まで あと${Math.ceil(me.ghostCool)}秒` : '観戦中：クリック（タップ）した場所に小さな爆弾を置けます（5秒に1回）';
+  else if ($('hint').textContent.startsWith('観戦中')) $('hint').textContent = '';
+  // 観戦が始まったらマウスを自由にする
+  if (g && locked() && document.exitPointerLock) document.exitPointerLock();
 }
 // Shift でける：向いている方向（上下左右のうち近いほう）のとなりのマスに爆弾があればける
 function tryKick() {
@@ -2169,16 +2226,18 @@ function lock() { try { const p = cvs.requestPointerLock && cvs.requestPointerLo
 const locked = () => document.pointerLockElement === cvs;
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { everLocked = true; $('hint').textContent = ''; $('pauseOv').hidden = true; }
-  else if ((app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby')) && everLocked) openMenu();
+  else if ((app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby' && me.alive)) && everLocked) openMenu();
 });
 cvs.addEventListener('mousedown', e => {
   if (isTouch) return; audio();
   if (app === 'title' || paused) return;
+  if (!locked() && e.button === 0 && ghostPlace(e.clientX, e.clientY)) return;
   if (locked()) { if (e.button === 2) tryKick(); else if (e.button === 0) placeBomb(); return; }
   lock(); dragging = true;
 });
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', () => { dragging = false; });
+cvs.addEventListener('mousemove', e => { ghostHover = isGhost() ? cellAtScreen(e.clientX, e.clientY) : null; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
 // ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
 const SET = { vol: 0.5, sens: 1, calm: true };
@@ -2209,7 +2268,7 @@ joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove
 const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = null; joy.vx = joy.vy = 0; knob.style.transform = ''; } };
 joyEl.addEventListener('pointerup', joyEnd); joyEl.addEventListener('pointercancel', joyEnd);
 function joyMove(e) { let dx = e.clientX - joy.x, dy = e.clientY - joy.y; const d = Math.hypot(dx, dy), m = 45; if (d > m) { dx *= m / d; dy *= m / d; } joy.vx = dx / m; joy.vy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
-cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; audio(); lookT.id = e.pointerId; lookT.x = e.clientX; lookT.y = e.clientY; });
+cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; audio(); if (ghostPlace(e.clientX, e.clientY)) return; lookT.id = e.pointerId; lookT.x = e.clientX; lookT.y = e.clientY; });
 cvs.addEventListener('pointermove', e => { if (e.pointerId !== lookT.id) return; look(e.clientX - lookT.x, e.clientY - lookT.y, 0.006); lookT.x = e.clientX; lookT.y = e.clientY; });
 const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
 cvs.addEventListener('pointerup', lookEnd); cvs.addEventListener('pointercancel', lookEnd);
@@ -2391,11 +2450,15 @@ function frame(now) {
   $('danger').style.opacity = danger ? (0.25 + danger * 0.55) * (0.75 + Math.sin(t * 14) * 0.25) : 0;
   const fl = $('flash'); fl.style.opacity = Math.max(0, (+fl.style.opacity || 0) - dt * 1.5);
   // カメラ
+  updateGhostUI(dt);
   const overhead = app === 'title' || (app === 'battle' && (world.phase === 'lobby' || (!me.alive && me.dieT <= 0)));
   if (overhead) {
-    const a = app === 'title' ? Math.sin(t * 0.2) * 0.25 : t * 0.05;
-    camera.position.set(W / 2 + Math.sin(a) * 9, 11, H / 2 + Math.cos(a) * 9);
-    camera.lookAt(W / 2, 0, H / 2);
+    if (isGhost()) { camera.position.set(W / 2, 15.5, H / 2 + 3.2); camera.lookAt(W / 2, 0, H / 2 + 0.2); }
+    else {
+      const a = app === 'title' ? Math.sin(t * 0.2) * 0.25 : t * 0.05;
+      camera.position.set(W / 2 + Math.sin(a) * 9, 11, H / 2 + Math.cos(a) * 9);
+      camera.lookAt(W / 2, 0, H / 2);
+    }
     scene.fog.far = 40; scene.fog.near = 20; $('cross').style.opacity = 0;
   } else {
     scene.fog.far = 14 + me.jy * 12; scene.fog.near = 4 + me.jy * 6; $('cross').style.opacity = me.alive ? (SET.calm ? 1 : 0.7) : 0;
