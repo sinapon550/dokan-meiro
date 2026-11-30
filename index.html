@@ -645,15 +645,29 @@ const SHRINK_ORDER = (() => {
 const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '毎回ランダム'];
 const CONV = { r: [1, 0], l: [-1, 0], d: [0, 1], u: [0, -1] };
 const CONV_SPEED = 1.6, CART_SPEED = 2.2;
-// トロッコの線路：まん中を囲む長方形の輪（x 3〜11、y 3〜9）
+// トロッコの線路：まん中を囲む長方形の輪（x 3〜11、y 3〜9）＋まん中をたてに通る近道（x 7）
 const RAIL = (() => {
   const o = [];
   for (let x = 3; x <= 11; x++) o.push([x, 3]);
   for (let y = 4; y <= 9; y++) o.push([11, y]);
   for (let x = 10; x >= 3; x--) o.push([x, 9]);
   for (let y = 8; y >= 4; y--) o.push([3, y]);
+  for (let y = 4; y <= 8; y++) o.push([7, y]);
   return o;
 })();
+const RAILSET = new Set(RAIL.map(([x, y]) => idx(x, y)));
+const isRail = (x, y) => x >= 0 && y >= 0 && x < W && y < H && RAILSET.has(idx(x, y));
+// 分かれ道（線路が3方向にのびているマス）。ポイントは6秒ごとに切り替わる
+const JUNCTIONS = RAIL.filter(([x, y]) => DIRS.filter(([dx, dy]) => isRail(x + dx, y + dy)).length >= 3);
+const SWITCH_EVERY = 6;
+function railNext(c, sw) {
+  const opts = DIRS.filter(([dx, dy]) => isRail(c.x + dx, c.y + dy) && !(dx === -c.dx && dy === -c.dy));
+  if (!opts.length) return [-c.dx, -c.dy];
+  opts.sort((a, b) => ((b[0] === c.dx && b[1] === c.dy) ? 1 : 0) - ((a[0] === c.dx && a[1] === c.dy) ? 1 : 0));  // まっすぐを先に
+  if (opts.length === 1) return opts[0];
+  const j = JUNCTIONS.findIndex(([x, y]) => x === c.x && y === c.y);
+  return opts[(sw[j] | 0) % opts.length];
+}
 const WARPS = { x: [[3, 3], [11, 9]], y: [[11, 3], [3, 9]] };
 function mirror4(x, y) { return [[x, y], [W - 1 - x, y], [x, H - 1 - y], [W - 1 - x, H - 1 - y]]; }
 function decorate(kind, keep) {
@@ -740,7 +754,8 @@ function startRound() {
   G.holeStage = G.stageKind === 1;
   G.grid = genBattleGrid(G.holeStage, G.stageKind);
   G.fl = decorate(G.stageKind, spawnClear(SPAWNS));
-  G.carts = G.stageKind === 5 ? [{ s: 0 }, { s: RAIL.length / 2 }] : [];
+  G.carts = G.stageKind === 5 ? [{ x: 3, y: 3, dx: 1, dy: 0, p: 0 }, { x: 11, y: 9, dx: -1, dy: 0, p: 0 }] : [];
+  G.sw = JUNCTIONS.map(() => 0); G.swT = 0;
   G.holeT = 0; G.holeNext = null;
   // 前の試合で優勝が決まっていたら勝ち数を0に戻す
   const prev = G.champ >= 0 ? new Map() : new Map(G.slots.map(s => [s.id, s]));
@@ -876,11 +891,26 @@ function updateBots(dt) {
   });
 }
 function tickStage(dt) {
-  // トロッコ
-  for (const c of G.carts) c.s = (c.s + CART_SPEED * dt) % RAIL.length;
+  // トロッコ：分かれ道ではポイントの向きに進む
+  if (G.carts.length) {
+    G.swT = (G.swT || 0) + dt;
+    if (G.swT >= SWITCH_EVERY) { G.swT = 0; G.sw = (G.sw || []).map(v => v ^ 1); }
+    for (const c of G.carts) {
+      c.p += CART_SPEED * dt;
+      while (c.p >= 1) { c.p -= 1; c.x += c.dx; c.y += c.dy; const [ndx, ndy] = railNext(c, G.sw || []); c.dx = ndx; c.dy = ndy; }
+    }
+    // トロッコが爆弾のマスを通ると、爆弾を乗せて運ぶ
+    G.carts.forEach((c, i) => {
+      const cx = Math.floor(c.x + .5 + c.dx * c.p), cy = Math.floor(c.y + .5 + c.dy * c.p);
+      for (const b of G.bombs) {
+        if (b.cart === i) { b.x = cx; b.y = cy; }
+        else if (b.cart == null && !b.vx && !b.vy && b.x === cx && b.y === cy) b.cart = i;
+      }
+    });
+  }
   // ベルトの上の爆弾は少しずつ運ばれる
   for (const b of G.bombs) {
-    if (b.vx || b.vy) continue;
+    if (b.vx || b.vy || b.cart != null) continue;
     const d = CONV[G.fl[idx(b.x, b.y)]]; if (!d) { b.ct = 0; continue; }
     b.ct = (b.ct || 0) + dt;
     if (b.ct >= 0.6) {
@@ -1056,17 +1086,17 @@ function snapshot() {
   }
   return {
     mode: G.mode, phase: G.phase, round: G.round, cd: G.cd, botN: G.botN, g, f, p,
-    bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t })),
+    bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t, cart: b.cart == null ? -1 : b.cart })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => c.s),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
-    b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10)]),
+    b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10), b.cart]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
-    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(r2) };
+    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -1076,21 +1106,22 @@ function decode(o) {
   return {
     mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
     g: o.g.replace(/[^0123]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbsk]/g, '0'),
-    bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10 })),
+    bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10, cart: typeof a[6] === 'number' ? a[6] | 0 : -1 })),
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
     firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
     fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxyth]/g, '.') : '.'.repeat(W * H),
-    carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).map(v => Math.max(0, Math.min(RAIL.length, +v || 0))) : [],
+    carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).filter(Array.isArray).map(a => [Math.max(0, Math.min(W - 1, a[0] | 0)), Math.max(0, Math.min(H - 1, a[1] | 0)), Math.sign(a[2] | 0), Math.sign(a[3] | 0), Math.max(0, Math.min(1, +a[4] || 0))]) : [],
+    sw: typeof o.sw === 'string' ? o.sw.replace(/[^01]/g, '0').slice(0, 8) : '',
   };
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(v => ({ s: v })); g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(a => ({ x: a[0], y: a[1], dx: a[2], dy: a[3], p: a[4] })); g.sw = (w.sw || '').split('').map(Number); g.swT = 0; g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
-  g.bombs = w.bombs.map(b => ({ ...b })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
+  g.bombs = w.bombs.map(b => ({ ...b, cart: b.cart >= 0 ? b.cart : undefined })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
   for (let k = 0; k < W * H; k++) {
     if (w.f[k] !== '0') g.flames.set(k, { x: k % W, y: (k / W) | 0, t: +w.f[k] / 10 });
     if (w.p[k] !== '0') g.pu.set(k, { type: CHT[w.p[k]], born: 0 });
@@ -1464,7 +1495,7 @@ function move(dx, dz, dt) {
 // =====================================================================
 // VIEW（world を3Dに映す）
 // =====================================================================
-const view = { fl: '', floorG: null, convMeshes: [], warpMeshes: [], warnMeshes: [], cartS: [], carts: [], g: '', crates: new Array(W * H).fill(null), holes: new Array(W * H).fill(null), dwalls: new Array(W * H).fill(null), bombs: new Map(), flames: new Map(), pu: new Map(), avatars: new Map(), enemies: [] };
+const view = { fl: '', floorG: null, convMeshes: [], warpMeshes: [], warnMeshes: [], cartP: [], carts: [], lamps: [], g: '', crates: new Array(W * H).fill(null), holes: new Array(W * H).fill(null), dwalls: new Array(W * H).fill(null), bombs: new Map(), flames: new Map(), pu: new Map(), avatars: new Map(), enemies: [] };
 function makeAvatar() {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -1488,11 +1519,7 @@ function setAvatarLook(a, name, color) {
     u.st.needsUpdate = true; u.name = name;
   }
 }
-function cartPos(i) {
-  const s = view.cartS[i]; if (s == null) return null;
-  const n = RAIL.length, i0 = Math.floor(s) % n, i1 = (i0 + 1) % n, f = s - Math.floor(s);
-  return [RAIL[i0][0] + .5 + (RAIL[i1][0] - RAIL[i0][0]) * f, RAIL[i0][1] + .5 + (RAIL[i1][1] - RAIL[i0][1]) * f, RAIL[i1][0] - RAIL[i0][0], RAIL[i1][1] - RAIL[i0][1]];
-}
+function cartPos(i) { return view.cartP[i] || null; }
 const convTex = tex((g, s) => { g.fillStyle = '#2b3140'; g.fillRect(0, 0, s, s); g.fillStyle = '#ffb02e'; for (const y of [8, 40]) { g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 + 18, y + 16); g.lineTo(s / 2 - 18, y + 16); g.closePath(); g.fill(); } g.fillStyle = '#1a1e28'; g.fillRect(0, 0, 4, s); g.fillRect(s - 4, 0, 4, s); });
 convTex.wrapS = convTex.wrapT = THREE.RepeatWrapping;
 const railTex = tex((g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = '#6b4a2a'; for (let y = 4; y < s; y += 16) g.fillRect(8, y, s - 16, 6); g.fillStyle = '#b9c2cf'; g.fillRect(18, 0, 5, s); g.fillRect(s - 23, 0, 5, s); });
@@ -1514,8 +1541,8 @@ function buildFloor(fl) {
     else if (CONV[c]) { const rot = { u: 0, d: Math.PI, r: -Math.PI / 2, l: Math.PI / 2 }[c]; view.convMeshes.push(add(convMat, 0.006, rot)); }
     else if (c === 'x' || c === 'y') { const m = new THREE.Mesh(warpGeo, new THREE.MeshBasicMaterial({ color: c === 'x' ? 0x3fe0ff : 0xff5fd2, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); grp.add(m); view.warpMeshes.push(m); }
     else if (c === 't') {
-      const i = RAIL.findIndex(([rx, ry]) => idx(rx, ry) === k), a = RAIL[(i + RAIL.length - 1) % RAIL.length], b = RAIL[(i + 1) % RAIL.length];
-      const horiz = [a, b].some(([rx, ry]) => ry === (k / W | 0)), vert = [a, b].some(([rx]) => rx === k % W);
+      const kx = k % W, ky = (k / W) | 0;
+      const horiz = isRail(kx - 1, ky) || isRail(kx + 1, ky), vert = isRail(kx, ky - 1) || isRail(kx, ky + 1);
       if (vert) add(railMat, 0.007, 0); if (horiz) add(railMat, 0.008, Math.PI / 2);
     }
     else if (c === 'h') view.warnMeshes.push(add(warnMat, 0.01));
@@ -1528,15 +1555,25 @@ function syncStage(dt, t) {
   convTex.offset.y -= dt * CONV_SPEED;
   for (const m of view.warpMeshes) m.rotation.z += dt * 2;
   warnMat.opacity = 0.25 + Math.abs(Math.sin(t * 8)) * 0.45;
-  const ws = world.carts || [], n = RAIL.length;
-  view.cartS.length = ws.length;
-  ws.forEach((sv, i) => {
-    let c = view.cartS[i]; if (c == null) c = sv;
-    c = (c + CART_SPEED * dt) % n;
-    let d = sv - c; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
-    c = Math.abs(d) > 0.8 ? sv : (c + d * Math.min(1, dt * 3) + n) % n;
-    view.cartS[i] = c;
+  const ws = world.carts || [];
+  view.cartP.length = ws.length;
+  ws.forEach((a, i) => {
+    const tx = a[0] + .5 + a[2] * a[4], tz = a[1] + .5 + a[3] * a[4];
+    let c = view.cartP[i];
+    if (!c || Math.hypot(tx - c[0], tz - c[1]) > 1.5) c = [tx, tz, a[2], a[3]];
+    else { const k = hosting ? 1 : Math.min(1, dt * 12); c = [c[0] + (tx - c[0]) * k, c[1] + (tz - c[1]) * k, a[2], a[3]]; }
+    view.cartP[i] = c;
   });
+  // ポイントの信号（緑＝まっすぐ、オレンジ＝曲がる）
+  const sw = world.sw || '';
+  while (view.lamps.length < (ws.length ? JUNCTIONS.length : 0)) {
+    const [jx, jy] = JUNCTIONS[view.lamps.length];
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), cartRimMat); post.position.y = 0.35; g.add(post);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0x40ff60 })); lamp.position.y = 0.75; g.add(lamp);
+    g.position.set(jx + 0.85, 0, jy + 0.15); g.userData.lamp = lamp; scene.add(g); view.lamps.push(g);
+  }
+  view.lamps.forEach((g, j) => { g.visible = ws.length > 0 && world.phase !== 'lobby'; g.userData.lamp.material.color.setHex(sw[j] === '1' ? 0xffa020 : 0x40ff60); });
   while (view.carts.length < ws.length) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.5), cartBodyMat); body.position.y = 0.24; g.add(body);
@@ -1585,7 +1622,8 @@ function syncView(dt, t) {
       const fuse = new THREE.Mesh(fuseGeo, new THREE.MeshBasicMaterial({ color: 0xffd040 })); fuse.position.y = 0.33; m.add(fuse);
       m.position.set(b.x + .5, .3, b.y + .5); scene.add(m); v = { m, body, fuse, x: b.x, y: b.y }; view.bombs.set(b.id, v);
     }
-    const lb = Math.min(1, dt * 14); v.m.position.x += (b.x + .5 - v.m.position.x) * lb; v.m.position.z += (b.y + .5 - v.m.position.z) * lb; v.x = b.x; v.y = b.y;
+    const cpb = b.cart >= 0 ? cartPos(b.cart) : null, tx = cpb ? cpb[0] : b.x + .5, tz = cpb ? cpb[1] : b.y + .5;
+    const lb = cpb ? 1 : Math.min(1, dt * 14); v.m.position.x += (tx - v.m.position.x) * lb; v.m.position.z += (tz - v.m.position.z) * lb; v.m.position.y = cpb ? 0.62 : 0.3; v.x = b.x; v.y = b.y;
     const pulse = 1 + Math.sin(t * (b.t < 0.8 ? 30 : 10)) * 0.07; v.body.scale.set(pulse, pulse, pulse);
     v.fuse.material.color.setHex(Math.sin(t * 20) > 0 ? 0xffd040 : 0xff5020);
   }
