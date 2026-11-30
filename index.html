@@ -1167,7 +1167,7 @@ function updateBots(dt) {
     if (Math.abs(mx) + Math.abs(mz) > 0.001) s.yaw = Math.atan2(-mx, -mz);
     s.x = nx; s.z = nz;
     const bf = G.flames.get(idx(Math.floor(s.x), Math.floor(s.z)));
-    if (bf && !allyFire(bf.owner == null ? -1 : bf.owner, i, G)) s.alive = false;
+    if (bf && !gSettled() && !allyFire(bf.owner == null ? -1 : bf.owner, i, G)) s.alive = false;
   });
 }
 function tickStage(dt) {
@@ -1234,7 +1234,7 @@ function tickStage(dt) {
         G.fl[idx(x, y)] = '.';
         if (G.grid[y][x] !== 0) continue;
         G.grid[y][x] = 3; G.bombs = G.bombs.filter(b => !(b.x === x && b.y === y)); G.pu.delete(idx(x, y));
-        for (const sl of G.slots) if (sl.bot && sl.alive && Math.floor(sl.x) === x && Math.floor(sl.z) === y) sl.alive = false;
+        for (const sl of G.slots) if (sl.bot && sl.alive && !gSettled() && Math.floor(sl.x) === x && Math.floor(sl.z) === y) sl.alive = false;
       }
       G.holeNext = null; G.holeT = 0;
     }
@@ -1242,6 +1242,10 @@ function tickStage(dt) {
 }
 // だれがだれをやったか：やられたマスの炎（少し前まであった炎も）の持ち主を調べる
 // チーム戦では、味方の爆風ではやられない（自分の爆弾ではやられる）
+// 勝ちが決まったら（生き残りが1人／1チームになったら）、もうやられない
+const sidesAlive = (slots, team) => { const a = (slots || []).filter(sl => sl.alive); return team ? new Set(a.map(sl => sl.team)).size : a.length; };
+const gSettled = () => G.mode === 'battle' && (G.phase === 'end' || (G.phase === 'play' && G.cd <= 0 && sidesAlive(G.slots, G.teamMode) <= 1));
+const wSettled = () => app === 'battle' && !!world && (world.phase === 'end' || (world.phase === 'play' && sidesAlive(world.slots, world.teamMode) <= 1));
 function allyFire(ownerIdx, victimIdx, w) {
   w = w || G;
   if (!w.teamMode || ownerIdx < 0 || ownerIdx === victimIdx) return false;
@@ -1432,7 +1436,7 @@ function tickSim(dt, t) {
           G.grid[y][x] = 1;
           G.bombs = G.bombs.filter(b => !(b.x === x && b.y === y));
           G.pu.delete(idx(x, y)); G.flames.delete(idx(x, y));
-          for (const s of G.slots) if (s.bot && s.alive && Math.floor(s.x) === x && Math.floor(s.z) === y) s.alive = false;
+          for (const s of G.slots) if (s.bot && s.alive && !gSettled() && Math.floor(s.x) === x && Math.floor(s.z) === y) s.alive = false;
         }
       }
       // チーム戦は「生きている人のチームが1つになったら」終わり
@@ -1924,9 +1928,10 @@ function updateMe(dt) {
     showMsg({ fire: '🔥 ばくふう のびた！', bomb: '💣 ばくだん +1', speed: '👟 あしが はやくなった', kick: '🦶 キックできる！', heart: '❤️ のこり +1！' }[type], 900);
   }
   me.inv = Math.max(0, (me.inv || 0) - dt);
-  if (world.f[ck] !== '0' && world.phase !== 'lobby' && !(me.inv > 0)) { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
-  if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
-  if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby') die('穴に落ちた！');
+  const safeNow = wSettled();
+  if (world.f[ck] !== '0' && world.phase !== 'lobby' && !(me.inv > 0) && !safeNow) { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
+  if (world.g[ck] === '1' && world.phase !== 'lobby' && !safeNow) die('つぶされた！');
+  if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby' && !safeNow) die('穴に落ちた！');
   if (app === 'adv' && !(me.inv > 0)) for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
 }
 // ---- 観戦中に爆弾を置く ----
