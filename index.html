@@ -198,6 +198,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="sec" id="roomBtn" type="button" style="align-self:flex-end">この合言葉で入る</button>
     </div>
     <p class="status" id="netStatus">つないでいます…</p>
+    <p class="status" id="rateInfo"></p>
     <div class="plist" id="plist"></div>
     <div class="row" id="hostCtl">
       <span>CPUの数</span>
@@ -234,6 +235,11 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="tbtn cbtn" type="button" data-c="0">よわい</button>
       <button class="tbtn cbtn" type="button" data-c="1">ふつう</button>
       <button class="tbtn cbtn" type="button" data-c="2">つよい</button>
+    </div>
+    <div class="row" id="teamCtl">
+      <span>戦い方</span>
+      <button class="tbtn tmbtn" type="button" data-tm="0">個人戦</button>
+      <button class="tbtn tmbtn" type="button" data-tm="1">チーム戦（赤 対 青）</button>
     </div>
     <div class="row" id="matchCtl">
       <span>勝負</span>
@@ -298,6 +304,8 @@ const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 const COLORS = ['#ff5a4d', '#4d8cff', '#3fd47f', '#ffd23f', '#b06cff', '#3fe0e0', '#ff9a3c', '#ff7ac8'];
+const TEAM_COLORS = ['#ff5a4d', '#4d8cff'], TEAM_NAMES = ['赤', '青'];
+function slotColor(i, w) { w = w || world; const sl = w && w.slots && w.slots[i]; return w && w.teamMode && sl ? TEAM_COLORS[sl.team | 0] : COLORS[((i % 8) + 8) % 8]; }
 const SPAWNS = [[1, 1], [13, 11], [13, 1], [1, 11], [7, 1], [7, 11], [1, 6], [13, 6]];
 const TYPES = ['fire', 'bomb', 'speed'];
 const TCH = { fire: 'f', bomb: 'b', speed: 's', kick: 'k' }, CHT = { f: 'fire', b: 'bomb', s: 'speed', k: 'kick' };
@@ -362,8 +370,9 @@ const fuseGeo = new THREE.SphereGeometry(0.06, 8, 8);
 const bombMats = new Map();
 function bombMatFor(owner) {
   if (owner == null || owner < 0) return bombMat;
-  if (!bombMats.has(owner)) { const c = new THREE.Color(COLORS[owner % 8]); bombMats.set(owner, new THREE.MeshLambertMaterial({ color: c.clone().multiplyScalar(0.75), emissive: c.clone().multiplyScalar(0.18) })); }
-  return bombMats.get(owner);
+  const col = slotColor(owner);
+  if (!bombMats.has(col)) { const c = new THREE.Color(col); bombMats.set(col, new THREE.MeshLambertMaterial({ color: c.clone().multiplyScalar(0.75), emissive: c.clone().multiplyScalar(0.18) })); }
+  return bombMats.get(col);
 }
 const PUMAT = {
   fire: new THREE.MeshLambertMaterial({ map: iconTex('火', '#d8401f'), emissive: 0x401000 }),
@@ -438,7 +447,12 @@ const HURRY = makeTrack({ name: 'H', bpm: 178, lead: 'square', drum: 'four',
   rhythm: [1, 1, 1, 1, 1, 0, 1, 0], bass: [0, 0, 1, 1, 2, 2, 3, 3],
   bars: [[12, 13, 12, 13, 15, 12], [12, 13, 12, 13, 16, 15], [13, 14, 13, 14, 16, 13], [13, 14, 13, 14, 17, 16],
          [14, 15, 14, 15, 17, 14], [14, 15, 14, 15, 18, 17], [15, 16, 15, 16, 18, 15], [15, 16, 15, 16, 19, 18]] });
-const bgm = { wasFast: false, on: true, track: 0, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
+// 優勝したあとの曲（明るいファンファーレ風。リズムは毎小節くり返し）
+const VICTORY = makeTrack({ name: 'V', bpm: 132, lead: 'square', drum: 'four',
+  rhythm: [1, 0, 1, 1, 1, 0, 1, 0], bass: [3, 3, 8, 10, 3, 8, 10, 3],
+  bars: [[15, 15, 15, 19, 22], [20, 19, 17, 15, 17], [15, 19, 22, 27, 22], [24, 22, 20, 19, 22],
+         [20, 24, 27, 24, 20], [22, 19, 15, 19, 22], [24, 22, 20, 22, 24], [27, 22, 19, 15, 15]] });
+const bgm = { victory: false, lastKey: '', wasFast: false, on: true, track: 0, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
 try { bgm.on = localStorage.getItem('dokan-bgm') !== 'off'; bgm.track = Math.max(0, Math.min(2, +(localStorage.getItem('dokan-bgm-track') || 0) | 0)); } catch (e) {}
 // ---------- 足音（近いほど大きく、左右どちらから来るかも分かる） ----------
 const STEP_RANGE = 5;
@@ -495,8 +509,9 @@ function bgmHit(t, kind) {
 }
 function bgmSched() {
   if (!ac || !bgm.playing) return;
-  const T = bgm.fast ? HURRY : (TRACKS[bgm.track] || TRACKS[0]);
-  if (bgm.fast !== bgm.wasFast) { bgm.wasFast = bgm.fast; bgm.step = 0; }
+  const T = bgm.victory ? VICTORY : bgm.fast ? HURRY : (TRACKS[bgm.track] || TRACKS[0]);
+  const key = bgm.victory ? 'v' : bgm.fast ? 'h' : 't' + bgm.track;
+  if (key !== bgm.lastKey) { bgm.lastKey = key; bgm.step = 0; }
   const stepLen = 60 / T.bpm / 2;
   while (bgm.next < ac.currentTime + 0.25) {
     const st = bgm.step % T.notes.length, t = bgm.next, beat = st % 8, bar = (st / 8) | 0;
@@ -536,7 +551,7 @@ function bgmTargetVol() {
   if (!ac) return base;
   const watching = !me.alive && (app === 'adv' || (app === 'battle' && world && world.phase === 'play'));
   if (ac.currentTime < jingleEnd) return 0;
-  return watching ? base * 0.4 : base;
+  return watching ? base * 0.75 : base;
 }
 function bgmDuck() {
   if (!bgm.playing || !bgm.out) return;
@@ -562,7 +577,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -731,6 +746,7 @@ function startRound() {
   const prev = G.champ >= 0 ? new Map() : new Map(G.slots.map(s => [s.id, s]));
   G.champ = -1;
   G.slots = list.map((p, i) => makeSlot(p, i, sps[i], prev.get(p.id)));
+  G.slots.forEach((sl, i) => sl.team = G.teamMode ? i % 2 : 0); G.winTeam = -1;
   hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed', 'kick', 'kick']);
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
   G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
@@ -802,7 +818,7 @@ function botThink(s, i) {
   if (mine < s.mb && a.cool <= 0) {
     let want = DIRS.some(([dx, dy]) => G.grid[a.cy + dy][a.cx + dx] === 2) ? L.crate : 0;
     for (const o of G.slots) {
-      if (o === s || !o.alive) continue;
+      if (o === s || !o.alive || (G.teamMode && o.team === s.team)) continue;
       const ox = Math.floor(o.x), oz = Math.floor(o.z);
       const md = Math.abs(ox - a.cx) + Math.abs(oz - a.cy);
       if ((ox === a.cx || oz === a.cy) && md <= s.range) { want = Math.max(want, L.aggro); }
@@ -828,7 +844,7 @@ function botThink(s, i) {
     let sc = 1e9;
     if (G.pu.has(k)) sc = dist;
     else if (DIRS.some(([dx, dy]) => G.grid[y + dy][x + dx] === 2)) sc = dist + 3 + Math.random() * 3;
-    for (const o of G.slots) if (o !== s && o.alive) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + L.chase + Math.random() * 4); }
+    for (const o of G.slots) if (o !== s && o.alive && !(G.teamMode && o.team === s.team)) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + L.chase + Math.random() * 4); }
     if (sc < bs) { bs = sc; best = k; }
   }
   if (best >= 0) return goTo(r.first[best]);
@@ -1002,14 +1018,20 @@ function tickSim(dt, t) {
           for (const s of G.slots) if (s.bot && s.alive && Math.floor(s.x) === x && Math.floor(s.z) === y) s.alive = false;
         }
       }
-      if (G.timeLimit > 0 && G.tl <= 0 && alive.length > 1) {
-        G.phase = 'end'; G.endT = 3.2; G.winner = -1; G.timeUp = true;
-      } else if (alive.length <= 1) {
+      // チーム戦は「生きている人のチームが1つになったら」終わり
+      const sides = G.teamMode ? new Set(alive.map(sl => sl.team)).size : alive.length;
+      if (G.timeLimit > 0 && G.tl <= 0 && sides > 1) {
+        G.phase = 'end'; G.endT = 3.2; G.winner = -1; G.winTeam = -1; G.timeUp = true;
+      } else if (sides <= 1) {
         G.endWait += dt;
         if (G.endWait > 0.8) {
           G.phase = 'end'; G.endT = 3.2;
           G.winner = alive.length ? G.slots.indexOf(alive[0]) : -1;
-          if (G.winner >= 0) { G.slots[G.winner].wins++; if (G.firstTo > 0 && G.slots[G.winner].wins >= G.firstTo) G.champ = G.winner; }
+          G.winTeam = G.teamMode && G.winner >= 0 ? G.slots[G.winner].team : -1;
+          const winners = G.winner < 0 ? [] : G.teamMode ? G.slots.filter(sl => sl.team === G.winTeam) : [G.slots[G.winner]];
+          for (const sl of winners) sl.wins++;
+          const top = winners.find(sl => G.firstTo > 0 && sl.wins >= G.firstTo);
+          if (top) G.champ = G.slots.indexOf(top);
         }
       } else G.endWait = 0;
     } else if (G.phase === 'end') {
@@ -1035,7 +1057,7 @@ function snapshot() {
   return {
     mode: G.mode, phase: G.phase, round: G.round, cd: G.cd, botN: G.botN, g, f, p,
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t })),
-    slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy })),
+    slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
     stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => c.s),
   };
@@ -1043,8 +1065,8 @@ function snapshot() {
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10)]),
-    s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy]),
-    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, fl: w.fl, ct: (w.carts || []).map(r2) };
+    s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
+    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(r2) };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -1055,10 +1077,10 @@ function decode(o) {
     mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
     g: o.g.replace(/[^0123]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbsk]/g, '0'),
     bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10 })),
-    slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0 })),
+    slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
-    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
+    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
     fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxyth]/g, '.') : '.'.repeat(W * H),
     carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).map(v => Math.max(0, Math.min(RAIL.length, +v || 0))) : [],
@@ -1066,7 +1088,7 @@ function decode(o) {
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(v => ({ s: v })); g.champ = w.champ == null ? -1 : w.champ;
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(v => ({ s: v })); g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
   g.bombs = w.bombs.map(b => ({ ...b })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
   for (let k = 0; k < W * H; k++) {
@@ -1075,7 +1097,7 @@ function gFromWorld(w) {
   }
   g.slots = w.slots.map((s, i) => {
     const sl = makeSlot({ id: s.id, name: s.name, bot: s.bot }, i, [s.sx, s.sy], { wins: s.wins });
-    sl.alive = s.alive; sl.x = s.x; sl.z = s.z; sl.yaw = s.yaw;
+    sl.alive = s.alive; sl.x = s.x; sl.z = s.z; sl.yaw = s.yaw; sl.team = s.team | 0;
     if (s.bot) { const cx = Math.floor(s.x), cy = Math.floor(s.z); Object.assign(sl.ai, { cx, cy, tx: cx, ty: cy, p: 1 }); }
     const p = peerPresence(s.id); if (p && Array.isArray(p.bq)) sl.lastBq = Math.max(0, ...p.bq.map(q => Array.isArray(q) ? q[0] | 0 : 0));
     return sl;
@@ -1248,7 +1270,7 @@ function netTick(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -1605,7 +1627,7 @@ function syncView(dt, t) {
     live.add(s.id);
     let a = view.avatars.get(s.id); if (!a) { a = makeAvatar(); view.avatars.set(s.id, a); }
     a.visible = true;
-    setAvatarLook(a, s.name, COLORS[i % 8]);
+    setAvatarLook(a, s.name, slotColor(i));
     const u = a.userData;
     if (!u.init) { a.position.set(x, 0, z); u.init = true; }
     const lf = Math.min(1, dt * 14);
@@ -1654,6 +1676,39 @@ function clearView() {
 // =====================================================================
 // HUD・ロビー
 // =====================================================================
+// ---- レート（この端末に保存。強い相手に勝つほど大きく上がる）----
+const CPU_RATE = [900, 1100, 1300];
+let myRate = 1000, lastRateDelta = 0, ratedRound = -1;
+try { const v = +localStorage.getItem('dokan-rate'); if (v > 0 && v < 5000) myRate = Math.round(v); } catch (e) {}
+function rateOf(id) {
+  if (id === myId()) return myRate;
+  const p = peerPresence(id); const v = p ? +p.rt : NaN;
+  return v > 0 && v < 5000 ? Math.round(v) : 1000;
+}
+function updateRate() {
+  if (!world || ratedRound === world.round) return;
+  const me_i = world.slots.findIndex(sl => sl.id === myId()); if (me_i < 0) return;
+  const matchOver = world.firstTo > 0 ? world.champ >= 0 : true;   // 2先などは優勝が決まった時、「ずっと」は毎ラウンド
+  if (!matchOver) return;
+  if (world.firstTo === 0 && world.winner < 0) return;           // 引き分けは変わらない
+  ratedRound = world.round;
+  const mine = world.slots[me_i], K = world.firstTo > 0 ? 32 : 16;
+  const cpuR = CPU_RATE[(world.cpuLv | 0)] || 1100;
+  const score = sl => world.firstTo > 0 ? sl.wins : (world.teamMode ? (sl.team === world.winTeam ? 1 : 0) : (world.slots.indexOf(sl) === world.winner ? 1 : 0));
+  let sum = 0, n = 0;
+  for (const o of world.slots) {
+    if (o === mine || (world.teamMode && o.team === mine.team)) continue;
+    const ro = o.bot ? cpuR : rateOf(o.id);
+    const E = 1 / (1 + Math.pow(10, (ro - myRate) / 400));
+    const a = score(mine), b = score(o);
+    sum += (a > b ? 1 : a === b ? 0.5 : 0) - E; n++;
+  }
+  if (!n) return;
+  lastRateDelta = Math.round(K * sum / Math.sqrt(n));
+  myRate = Math.max(100, myRate + lastRateDelta);
+  try { localStorage.setItem('dokan-rate', String(myRate)); } catch (e) {}
+  setTimeout(() => showMsg('レート ' + myRate + '（' + (lastRateDelta >= 0 ? '+' : '') + lastRateDelta + '）', 2200), 3100);
+}
 const meLabel = () => myName ? myName + '（あなた）' : 'あなた';
 // 勝ったときのトロフィー（ラウンド勝ちは銀、優勝は金。次のラウンドが始まるまで出しておく）
 function showTrophy(gold) {
@@ -1688,7 +1743,7 @@ function updateHud() {
     world.slots.forEach((s, i) => {
       const p = s.bot ? null : peerPresence(s.id);
       const alive = s.id === myId() ? me.alive : s.alive && (s.bot || (p && p.a === 1 && p.rd === world.round));
-      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = COLORS[i % 8];
+      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = slotColor(i);
       const nm = document.createElement('span'); nm.className = 'nm' + (alive ? '' : ' out'); nm.textContent = s.id === myId() ? meLabel() : s.name;
       const w = document.createElement('span'); w.className = 'w'; w.textContent = stars(s.wins, world.firstTo);
       b.append(dot, nm, w);
@@ -1710,7 +1765,7 @@ function renderLobby() {
   else st.textContent = `部屋番号 ${roomNo}（${humans.length}人）。同じ合言葉なら全員この番号になります。番号がちがう人は、合言葉が少しちがうか、古いページのままです（読み込み直してください）。`;
   const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
   const pl = $('plist');
-  const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId)]), nb, hostId, hosting, [...wins]]);
+  const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId), rateOf(h.id)]), nb, hostId, hosting, [...wins], hosting ? G.teamMode : (R ? R.teamMode : 0), hosting ? G.cpuLv : (R ? R.cpuLv : 1)]);
   if (pl.dataset.sig === sig) return renderLobbyRest(humans, nb, botN, hostId);
   pl.dataset.sig = sig; pl.textContent = '';
   const addRow = (color, name, tag, w, kickId) => {
@@ -1727,8 +1782,9 @@ function renderLobby() {
     }
     pl.append(d, n, tg, ww, k);
   };
-  humans.slice(0, 8).forEach((h, i) => addRow(COLORS[i % 8], h.id === myId() ? meLabel() : h.name, h.id === hostId ? 'ホスト' : isReady(h.id, hostId) ? '✔ レディー' : '準備中', wins.get(h.id), hosting && h.id !== myId() ? h.id : null));
-  for (let i = 0; i < nb; i++) addRow(COLORS[(humans.length + i) % 8], 'CPU' + (i + 1), 'CPU', wins.get('cpu' + (i + 1)));
+  const tmode = hosting ? G.teamMode : (R ? R.teamMode : 0), lcol = i => tmode ? TEAM_COLORS[i % 2] : COLORS[i % 8];
+  humans.slice(0, 8).forEach((h, i) => addRow(lcol(i), (h.id === myId() ? meLabel() : h.name) + '　R' + rateOf(h.id), h.id === hostId ? 'ホスト' : isReady(h.id, hostId) ? '✔ レディー' : '準備中', wins.get(h.id), hosting && h.id !== myId() ? h.id : null));
+  for (let i = 0; i < nb; i++) addRow(lcol(humans.length + i), 'CPU' + (i + 1) + '　R' + CPU_RATE[(hosting ? G.cpuLv : (R ? R.cpuLv : 1)) | 0], 'CPU', wins.get('cpu' + (i + 1)));
   if (humans.length > 8) { const n = document.createElement('span'); n.style.gridColumn = '1 / -1'; n.className = 'tag'; n.textContent = `9人目からは見学になります（${humans.length - 8}人）`; pl.append(n); }
   renderLobbyRest(humans, nb, botN, hostId);
 }
@@ -1736,6 +1792,10 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   $('botN').textContent = botN;
   const tlim = hosting ? G.timeLimit : (R ? R.timeLimit : 120);
   const fto = hosting ? G.firstTo : (R ? R.firstTo : 3);
+  const tmv = hosting ? G.teamMode : (R ? R.teamMode : 0);
+  document.querySelectorAll('.tmbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.tm === tmv)));
+  $('teamCtl').hidden = !hosting;
+  $('rateInfo').textContent = 'あなたのレート ' + myRate + (lastRateDelta ? '（' + (lastRateDelta > 0 ? '+' : '') + lastRateDelta + '）' : '');
   const clv = hosting ? G.cpuLv : (R ? R.cpuLv : 1);
   const stv = hosting ? G.stageType : (R ? R.stageType : 0);
   const mtv = hosting ? G.bgmTrack : (R ? R.bgmTrack : 0);
@@ -1745,11 +1805,11 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   $('stageCtl').hidden = !hosting;
   document.querySelectorAll('.cbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.c === clv)));
   $('cpuCtl').hidden = !hosting;
-  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
+  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
   document.querySelectorAll('.fbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.f === fto)));
   $('timeCtl').hidden = !hosting; $('matchCtl').hidden = !hosting;
   $('timeInfo').hidden = hosting;
-  $('timeInfo').textContent = '制限時間：' + (tlim ? tlim / 60 + '分' : 'なし') + '　勝負：' + (fto === 1 ? '1本勝負' : fto ? fto + '先' : 'ずっと') + '　CPU：' + ['よわい', 'ふつう', 'つよい'][clv] + '　ステージ：' + STAGE_NAMES[stv] + '　BGM：' + (mtv + 1) + '曲め';
+  $('timeInfo').textContent = '制限時間：' + (tlim ? tlim / 60 + '分' : 'なし') + '　勝負：' + (fto === 1 ? '1本勝負' : fto ? fto + '先' : 'ずっと') + '　' + (tmv ? 'チーム戦' : '個人戦') + '　CPU：' + ['よわい', 'ふつう', 'つよい'][clv] + '　ステージ：' + STAGE_NAMES[stv] + '　BGM：' + (mtv + 1) + '曲め';
   $('hostCtl').hidden = !hosting;
   const players = humans.slice(0, 8), others8 = players.filter(h => h.id !== hostId);
   const readyN = others8.filter(h => isReady(h.id, hostId)).length, allReady = readyN === others8.length;
@@ -1768,7 +1828,7 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   else if (!allReady) { wm.hidden = false; wm.textContent = 'みんながレディーを押すと始められます。押さない人は「外す」で外せます。'; }
   else wm.hidden = true;
   if (world && world.round > 0 && world.phase === 'lobby') {
-    $('lobbyTitle').textContent = world.champ >= 0 && world.slots[world.champ] ? `「${world.slots[world.champ].name}」の優勝！` : world.winner >= 0 && world.slots[world.winner] ? `ラウンド${world.round}は「${world.slots[world.winner].name}」の勝ち` : (world.timeUp ? `ラウンド${world.round}は時間切れで引き分け` : `ラウンド${world.round}は引き分け`);
+    $('lobbyTitle').textContent = world.teamMode && world.champ >= 0 && world.slots[world.champ] ? `${TEAM_NAMES[world.slots[world.champ].team]}チームの優勝！` : world.teamMode && world.winTeam >= 0 ? `ラウンド${world.round}は${TEAM_NAMES[world.winTeam]}チームの勝ち` : world.champ >= 0 && world.slots[world.champ] ? `「${world.slots[world.champ].name}」の優勝！` : world.winner >= 0 && world.slots[world.winner] ? `ラウンド${world.round}は「${world.slots[world.winner].name}」の勝ち` : (world.timeUp ? `ラウンド${world.round}は時間切れで引き分け` : `ラウンド${world.round}は引き分け`);
   } else $('lobbyTitle').textContent = '対戦ロビー';
 }
 
@@ -1888,9 +1948,10 @@ $('backBtn').addEventListener('click', toTitle);
 $('roomBtn').addEventListener('click', async () => { $('wordIn').value = $('roomIn').value.trim(); try { localStorage.setItem('dokan-word', $('wordIn').value); } catch (e) {} G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
 $('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
 $('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
-document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
+document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
 document.querySelectorAll('.fbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.firstTo = +b.dataset.f; renderLobby(); } }));
 document.querySelectorAll('.cbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.cpuLv = +b.dataset.c; renderLobby(); } }));
+document.querySelectorAll('.tmbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.teamMode = +b.dataset.tm; G.slots.forEach(sl => sl.wins = 0); renderLobby(); } }));
 document.querySelectorAll('.sbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.stageType = +b.dataset.s; renderLobby(); } }));
 document.querySelectorAll('.mbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { audio(); G.bgmTrack = +b.dataset.m; renderLobby(); } }));
 $('readyBtn').addEventListener('click', () => {
@@ -1932,10 +1993,10 @@ function drawMini(t) {
     const p = world.p[k]; if (p !== '0') { mc.fillStyle = p === 'f' ? '#ff6a3a' : p === 'b' ? '#5f8cff' : p === 'k' ? '#b06cff' : '#3fd47f'; mc.fillRect(x * cs + 3, y * cs + 3, 4, 4); }
     if (world.f[k] !== '0') { mc.fillStyle = `rgba(255,170,40,${0.4 + world.f[k] / 10})`; mc.fillRect(x * cs, y * cs, cs, cs); }
   }
-  for (const b of world.bombs) if (vis(b.x, b.y)) { mc.fillStyle = Math.sin(t * 16) > 0 || b.t > 1 ? (app === 'battle' ? COLORS[b.owner % 8] : '#111') : '#ff3b2a'; mc.beginPath(); mc.arc(b.x * cs + 5, b.y * cs + 5, 3.5, 0, 7); mc.fill(); }
+  for (const b of world.bombs) if (vis(b.x, b.y)) { mc.fillStyle = Math.sin(t * 16) > 0 || b.t > 1 ? (app === 'battle' ? slotColor(b.owner) : '#111') : '#ff3b2a'; mc.beginPath(); mc.arc(b.x * cs + 5, b.y * cs + 5, 3.5, 0, 7); mc.fill(); }
   for (const e of world.en) if (!e.dead && vis(e.x, e.z)) { mc.fillStyle = '#e07bff'; mc.beginPath(); mc.arc(e.x * cs, e.z * cs, 3.5, 0, 7); mc.fill(); }
   if (world.phase !== 'lobby') for (const [id, a] of view.avatars) if (a.visible && vis(a.position.x, a.position.z)) {
-    const i = world.slots.findIndex(s => s.id === id); mc.fillStyle = COLORS[i % 8];
+    const i = world.slots.findIndex(s => s.id === id); mc.fillStyle = slotColor(i);
     mc.beginPath(); mc.arc(a.position.x * cs, a.position.z * cs, 3.5, 0, 7); mc.fill(); mc.strokeStyle = '#000'; mc.lineWidth = 1; mc.stroke();
   }
   if (me.alive) {
@@ -1947,6 +2008,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (app === 'battle') netTick(dt);
   bgmDuck();
+  bgm.victory = !!(app === 'battle' && world && world.champ >= 0 && (world.phase === 'end' || world.phase === 'lobby'));
   // 対戦中はホストが選んだ曲に全員そろえる
   const wantTrack = app === 'battle' && world && typeof world.bgmTrack === 'number' ? world.bgmTrack : (app === 'adv' ? 0 : bgm.track);
   if (wantTrack !== bgm.track) { bgm.track = wantTrack; bgm.step = 0; }
@@ -1965,9 +2027,13 @@ function frame(now) {
         if (world.phase === 'play') { $('lobbyOv').hidden = true; if (!isTouch && !locked()) $('hint').textContent = '画面をクリックすると視点を動かせます'; }
         if (world.phase === 'end') {
           const w = world.slots[world.winner];
-          const champ = world.champ >= 0 && world.champ === world.winner;
-          showMsg(w ? (w.id === myId() ? (champ ? 'あなたの優勝！' : 'あなたの勝ち！') : `${w.name} の${champ ? '優勝' : '勝ち'}！`) : (world.timeUp ? '時間切れ！引き分け' : '引き分け'), 3000);
-          if (w && w.id === myId()) {
+          const champ = world.champ >= 0;
+          const mySlot = world.slots.find(sl => sl.id === myId());
+          const iWon = world.teamMode ? !!(mySlot && world.winTeam >= 0 && mySlot.team === world.winTeam) : !!(w && w.id === myId());
+          const label = world.teamMode && world.winTeam >= 0 ? `${TEAM_NAMES[world.winTeam]}チームの${champ ? '優勝' : '勝ち'}！` : w ? (w.id === myId() ? (champ ? 'あなたの優勝！' : 'あなたの勝ち！') : `${w.name} の${champ ? '優勝' : '勝ち'}！`) : (world.timeUp ? '時間切れ！引き分け' : '引き分け');
+          showMsg(label, 3000);
+          updateRate();
+          if (iWon) {
             showTrophy(champ);
             tone(523, 0.15); setTimeout(() => tone(659, 0.15), 150); setTimeout(() => tone(784, 0.35), 300);
             if (champ) setTimeout(() => tone(1047, 0.5), 480);
@@ -2037,7 +2103,7 @@ function renderOverhead() {
   if (!selfAv) { selfAv = makeAvatar(); selfAv.traverse(o => o.layers.set(1)); }
   const si = mySlotIdx();
   selfAv.visible = me.alive;
-  setAvatarLook(selfAv, 'あなた', si >= 0 && app === 'battle' ? COLORS[si % 8] : '#ffffff');
+  setAvatarLook(selfAv, 'あなた', si >= 0 && app === 'battle' ? slotColor(si) : '#ffffff');
   selfAv.position.set(me.x, 0, me.z); selfAv.rotation.y = me.yaw;
   ohCam.aspect = r.width / r.height; ohCam.updateProjectionMatrix();
   ohCam.position.set(me.x, 6.5, me.z + 0.001); ohCam.lookAt(me.x, 0, me.z);
