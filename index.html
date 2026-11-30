@@ -72,6 +72,9 @@ kbd{font-family:var(--body);font-weight:700;background:#1c2331;border:1px solid 
 .items{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 18px;}
 .items b{color:var(--fg);}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;}
+.setRow label.f{min-width:11em;flex:1;}
+.setRow input[type=range]{width:100%;accent-color:var(--accent);}
+.volVal,.sensVal{color:var(--fg);font-variant-numeric:tabular-nums;}
 label.f{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;}
 input[type=text]{font:inherit;font-size:15px;background:#161c28;color:var(--fg);border:1px solid #2e3850;border-radius:6px;padding:8px 10px;width:12em;max-width:100%;}
 input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
@@ -156,6 +159,10 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
       <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
     </div>
+    <div class="row setRow">
+      <label class="f" for="volIn1">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn1" min="0" max="100" step="5"></label>
+      <label class="f" for="sensIn1">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn1" min="20" max="300" step="10"></label>
+    </div>
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
@@ -223,6 +230,10 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="go" id="readyBtn" type="button" hidden>レディー！</button>
       <button class="sec" id="backBtn" type="button">タイトルへ</button>
       <button class="sec bgmb" id="bgmBtn2" type="button">BGM オン</button>
+    </div>
+    <div class="row setRow">
+      <label class="f" for="volIn2">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn2" min="0" max="100" step="5"></label>
+      <label class="f" for="sensIn2">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn2" min="20" max="300" step="10"></label>
     </div>
   </div>
 </div>
@@ -472,9 +483,37 @@ function bgmSched() {
 }
 function bgmStart() {
   if (!ac || bgm.playing || !bgm.on) return;
-  bgm.out = ac.createGain(); bgm.out.gain.value = 0.07; bgm.out.connect(ac.destination);
+  bgm.out = ac.createGain(); bgm.vol = bgmTargetVol(); bgm.out.gain.value = bgm.vol; bgm.out.connect(ac.destination);
   bgm.playing = true; bgm.step = 0; bgm.next = ac.currentTime + 0.08;
   bgm.timer = setInterval(bgmSched, 60); bgmSched();
+}
+// やられたときの短い曲（約2.5秒）。そのあいだBGMは止め、観戦中は小さく流す
+let jingleEnd = 0;
+function playDefeat() {
+  if (!ac) return;
+  const t0 = ac.currentTime + 0.25, out = ac.createGain(); out.gain.value = 0.09; out.connect(ac.destination);
+  const note = (n, at, len, type, vol) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(220 * Math.pow(2, n / 12), at);
+    g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(vol, at + 0.015); g.gain.setValueAtTime(vol, at + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g).connect(out); o.start(at); o.stop(at + len + 0.02);
+  };
+  // タ・タ・タ・タ（半音ずつ下がる）→ ターン → 低くターーン
+  [15, 14, 13, 12].forEach((n, i) => note(n, t0 + i * 0.17, 0.16, 'square', 0.5));
+  note(8, t0 + 0.72, 0.5, 'square', 0.5); note(-4, t0 + 0.72, 0.5, 'triangle', 0.8);
+  note(3, t0 + 1.28, 1.1, 'square', 0.45); note(-9, t0 + 1.28, 1.1, 'triangle', 0.9);
+  jingleEnd = t0 + 2.5;
+}
+function bgmTargetVol() {
+  const base = 0.14 * SET.vol;
+  if (!ac) return base;
+  const watching = !me.alive && (app === 'adv' || (app === 'battle' && world && world.phase === 'play'));
+  if (ac.currentTime < jingleEnd) return 0;
+  return watching ? base * 0.4 : base;
+}
+function bgmDuck() {
+  if (!bgm.playing || !bgm.out) return;
+  const v = bgmTargetVol();
+  if (bgm.vol !== v) { bgm.vol = v; try { bgm.out.gain.setTargetAtTime(v, ac.currentTime, 0.12); } catch (e) {} }
 }
 function bgmStop() {
   if (!bgm.playing) return;
@@ -1153,7 +1192,7 @@ function placeBomb() {
 function die() {
   if (!me.alive) return;
   me.alive = false; me.dieT = 1.6;
-  tone(440, 0.7, 'sawtooth', 0.12, -380); $('flash').style.opacity = 0.6;
+  tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.opacity = 0.6;
   showMsg('やられた！', 1400);
 }
 let msgTO = 0;
@@ -1553,8 +1592,22 @@ cvs.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', () => { dragging = false; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
+// ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
+const SET = { vol: 0.5, sens: 1 };
+try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; } catch (e) {}
+function setUI() {
+  document.querySelectorAll('.volIn').forEach(i => i.value = Math.round(SET.vol * 100));
+  document.querySelectorAll('.sensIn').forEach(i => i.value = Math.round(SET.sens * 100));
+  document.querySelectorAll('.volVal').forEach(e => e.textContent = Math.round(SET.vol * 100) + '%');
+  document.querySelectorAll('.sensVal').forEach(e => e.textContent = SET.sens.toFixed(1) + '倍');
+}
+function setSave() { try { localStorage.setItem('dokan-set', JSON.stringify(SET)); } catch (e) {} setUI(); }
+document.querySelectorAll('.volIn').forEach(i => i.addEventListener('input', () => { SET.vol = +i.value / 100; setSave(); bgm.vol = -1; bgmDuck(); }));
+document.querySelectorAll('.sensIn').forEach(i => i.addEventListener('input', () => { SET.sens = +i.value / 100; setSave(); }));
+setUI();
 // マウスがたまに大きく飛ぶ（ブラウザの不具合）ので、1回で大きすぎる動きは捨てる。上下は見すぎないように抑える
 function look(dx, dy, s) {
+  s *= SET.sens;
   if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
   me.yaw -= dx * s; me.pitch = Math.max(-0.9, Math.min(0.7, me.pitch - dy * s));
 }
@@ -1666,6 +1719,7 @@ function drawMini(t) {
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (app === 'battle') netTick(dt);
+  bgmDuck();
   const hurry = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl <= SHRINK_START);
   if (hurry && !bgm.fast && me.alive) showMsg('ステージがせまくなる！', 1800);
   bgm.fast = hurry;
