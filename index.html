@@ -1655,12 +1655,18 @@ function waitingPeers() {
   const allow = G.allow || [], kick = G.kick || [];
   return others().filter(p => !kick.includes(p.peer) && !allow.includes(p.peer)).slice(0, 6);
 }
+// 名前を入れていない人には、どうぶつの名前を自動でつける（つなぎ先の id から決めるので、みんなの画面で同じになる）
+const AUTO_NAMES = ['うさぎ', 'ねこ', 'いぬ', 'くま', 'ぱんだ', 'きつね', 'たぬき', 'ぺんぎん', 'りす', 'こあら', 'ひよこ', 'かえる', 'いるか', 'らいおん', 'ぞう', 'ふくろう'];
+function autoName(id) { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AUTO_NAMES[h % AUTO_NAMES.length]; }
 function currentHumans() {
-  const list = [{ id: myId(), name: myName || 'あなた' }];
+  const list = [{ id: myId(), name: myName || autoName(myId()) }];
   const kicked = hosting ? (G && G.kick || []) : (R && R.kick || []);
   const gate = needApprove(), allow = hosting ? (G && G.allow || []) : (R && R.allow || []), hid = curHostId();
-  for (const p of others()) if (!kicked.includes(p.peer) && (!gate || p.peer === hid || allow.includes(p.peer))) list.push({ id: p.peer, name: clean(p.presence.n) || '名なし' });
-  return list.sort((a, b) => a.id < b.id ? -1 : 1);
+  for (const p of others()) if (!kicked.includes(p.peer) && (!gate || p.peer === hid || allow.includes(p.peer))) list.push({ id: p.peer, name: clean(p.presence.n) || autoName(p.peer) });
+  list.sort((a, b) => a.id < b.id ? -1 : 1);
+  // 同じ名前がかぶったら 2・3 をつける
+  const seen = new Map(); for (const h of list) { const k = seen.get(h.name) || 0; seen.set(h.name, k + 1); if (k) h.name += (k + 1); }
+  return list;
 }
 // 部屋番号はハッシュにして部屋の目印にする（5けたなので当てずっぽうで入られることはある＝ホストの「いれる」で守る）
 async function roomKey(word) {
@@ -1744,7 +1750,7 @@ function netSend(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, rc: me.ride, gb: me.gb, w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, rc: me.ride, gb: me.gb, w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -2449,7 +2455,7 @@ function updateRate() {
   try { localStorage.setItem('dokan-rate', String(myRate)); } catch (e) {}
   setTimeout(() => showMsg('レート ' + myRate + '（' + (lastRateDelta >= 0 ? '+' : '') + lastRateDelta + '）', 2200), 3100);
 }
-const meLabel = () => myName ? myName + '（あなた）' : 'あなた';
+const meLabel = () => { const me1 = currentHumans().find(h => h.id === myId()); return (me1 ? me1.name : (myName || autoName(myId()))) + '（あなた）'; };
 // 勝ったときのトロフィー（ラウンド勝ちは銀、優勝は金。次のラウンドが始まるまで出しておく）
 function showTrophy(gold) {
   const el = $('trophy'); el.classList.toggle('gold', !!gold);
@@ -2765,7 +2771,7 @@ function renderLobbyRest(humans, nb, botN, hostId) {
     wm.hidden = false;
     const hp = hostId ? peerPresence(hostId) : null;
     const gateWait = needApprove() && R && hostId && !(R.allow || []).includes(myId()) && hostId !== myId();
-    wm.textContent = gateWait ? 'ホストが「いれる」を おすのを まっています…' : !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || '名なし'}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してください。';
+    wm.textContent = gateWait ? 'ホストが「いれる」を おすのを まっています…' : !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || autoName(hostId)}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してください。';
   } else if (players.length + nb < 2) { wm.hidden = false; wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってください。'; }
   else if (!allReady) { wm.hidden = false; wm.textContent = 'みんながレディーを押すと始められます。押さない人は「外す」で外せます。'; }
   else wm.hidden = true;
