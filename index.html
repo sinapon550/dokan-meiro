@@ -644,7 +644,7 @@ const SHRINK_ORDER = (() => {
 // ---- ステージの仕掛け ----
 const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '毎回ランダム'];
 const CONV = { r: [1, 0], l: [-1, 0], d: [0, 1], u: [0, -1] };
-const CONV_SPEED = 1.6, CART_SPEED = 2.2;
+const CONV_SPEED = 1.6, CART_SPEED = 2.2, BELT_EVERY = 8;
 // トロッコの線路：まん中を囲む長方形の輪（x 3〜11、y 3〜9）＋まん中をたてに通る近道（x 7）
 const RAIL = (() => {
   const o = [];
@@ -755,7 +755,7 @@ function startRound() {
   G.grid = genBattleGrid(G.holeStage, G.stageKind);
   G.fl = decorate(G.stageKind, spawnClear(SPAWNS));
   G.carts = G.stageKind === 5 ? [{ x: 3, y: 3, dx: 1, dy: 0, p: 0 }, { x: 11, y: 9, dx: -1, dy: 0, p: 0 }] : [];
-  G.sw = JUNCTIONS.map(() => 0); G.swT = 0;
+  G.sw = JUNCTIONS.map(() => 0); G.swT = 0; G.beltT = 0; G.beltWarn = false;
   G.holeT = 0; G.holeNext = null;
   // 前の試合で優勝が決まっていたら勝ち数を0に戻す
   const prev = G.champ >= 0 ? new Map() : new Map(G.slots.map(s => [s.id, s]));
@@ -907,6 +907,16 @@ function tickStage(dt) {
         else if (b.cart == null && !b.vx && !b.vy && b.x === cx && b.y === cy) b.cart = i;
       }
     });
+  }
+  // ベルトは8秒ごとに流れる向きが反対になる（1.5秒前から矢印が赤く点滅）
+  if (G.stageKind === 3) {
+    G.beltT = (G.beltT || 0) + dt;
+    G.beltWarn = G.beltT > BELT_EVERY - 1.5;
+    if (G.beltT >= BELT_EVERY) {
+      G.beltT = 0; G.beltWarn = false;
+      const flip = { r: 'l', l: 'r', u: 'd', d: 'u' };
+      G.fl = G.fl.map(c => flip[c] || c);
+    }
   }
   // ベルトの上の爆弾は少しずつ運ばれる
   for (const b of G.bombs) {
@@ -1089,14 +1099,14 @@ function snapshot() {
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t, cart: b.cart == null ? -1 : b.cart })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, beltWarn: !!G.beltWarn, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10), b.cart]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
-    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
+    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -1110,7 +1120,7 @@ function decode(o) {
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
-    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
+    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), beltWarn: o.bw === 1, teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
     fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxyth]/g, '.') : '.'.repeat(W * H),
     carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).filter(Array.isArray).map(a => [Math.max(0, Math.min(W - 1, a[0] | 0)), Math.max(0, Math.min(H - 1, a[1] | 0)), Math.sign(a[2] | 0), Math.sign(a[3] | 0), Math.max(0, Math.min(1, +a[4] || 0))]) : [],
@@ -1520,7 +1530,19 @@ function setAvatarLook(a, name, color) {
   }
 }
 function cartPos(i) { return view.cartP[i] || null; }
-const convTex = tex((g, s) => { g.fillStyle = '#2b3140'; g.fillRect(0, 0, s, s); g.fillStyle = '#ffb02e'; for (const y of [8, 40]) { g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 + 18, y + 16); g.lineTo(s / 2 - 18, y + 16); g.closePath(); g.fill(); } g.fillStyle = '#1a1e28'; g.fillRect(0, 0, 4, s); g.fillRect(s - 4, 0, 4, s); });
+const convTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), S = 128;
+  g.fillStyle = '#2a2e38'; g.fillRect(0, 0, S, S);
+  g.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 0; y < S; y += 8) g.fillRect(16, y, S - 32, 3);   // ゴムのすじ
+  for (let y = -16; y < S + 16; y += 16) for (const ex of [0, S - 14]) {                       // 黄色と黒のしま（ふち）
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(ex, y); g.lineTo(ex + 14, y - 8); g.lineTo(ex + 14, y); g.lineTo(ex, y + 8); g.closePath(); g.fill();
+  }
+  g.fillStyle = '#111'; g.fillRect(14, 0, 2, S); g.fillRect(S - 16, 0, 2, S);
+  const chev = y => { g.beginPath(); g.moveTo(S / 2, y); g.lineTo(S / 2 + 34, y + 30); g.lineTo(S / 2 + 20, y + 30); g.lineTo(S / 2, y + 12); g.lineTo(S / 2 - 20, y + 30); g.lineTo(S / 2 - 34, y + 30); g.closePath(); };
+  g.lineJoin = 'round';
+  for (const y of [6, 70]) { chev(y); g.fillStyle = '#ffe14d'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#7a5a00'; g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+})();
 convTex.wrapS = convTex.wrapT = THREE.RepeatWrapping;
 const railTex = tex((g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = '#6b4a2a'; for (let y = 4; y < s; y += 16) g.fillRect(8, y, s - 16, 6); g.fillStyle = '#b9c2cf'; g.fillRect(18, 0, 5, s); g.fillRect(s - 23, 0, 5, s); });
 const floorPlane = new THREE.PlaneGeometry(1, 1);
@@ -1543,6 +1565,7 @@ const iceMat = new THREE.MeshBasicMaterial({ map: iceTex });
 const iceSideMat = new THREE.MeshBasicMaterial({ color: 0x5fb8e2 });
 const iceGeo = new THREE.BoxGeometry(0.98, 0.04, 0.98);
 const convMat = new THREE.MeshBasicMaterial({ map: convTex });
+const beltGeo = new THREE.BoxGeometry(0.98, 0.032, 0.98), beltSideMat = new THREE.MeshLambertMaterial({ color: 0x4a4f5c });
 const railMat = new THREE.MeshBasicMaterial({ map: railTex, transparent: true });
 const warnMat = new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.5, depthWrite: false });
 const warpGeo = new THREE.RingGeometry(0.22, 0.42, 24);
@@ -1555,7 +1578,11 @@ function buildFloor(fl) {
     const x = k % W + .5, z = ((k / W) | 0) + .5;
     const add = (mat, y, rotZ) => { const m = new THREE.Mesh(floorPlane, mat); m.rotation.x = -Math.PI / 2; m.rotation.z = rotZ || 0; m.position.set(x, y, z); grp.add(m); return m; };
     if (c === 'i') { const m = new THREE.Mesh(iceGeo, [iceSideMat, iceSideMat, iceMat, iceSideMat, iceSideMat, iceSideMat]); m.position.set(x, 0.02, z); m.rotation.y = ((k * 7) % 4) * Math.PI / 2; grp.add(m); }
-    else if (CONV[c]) { const rot = { u: 0, d: Math.PI, r: -Math.PI / 2, l: Math.PI / 2 }[c]; view.convMeshes.push(add(convMat, 0.006, rot)); }
+    else if (CONV[c]) {
+      const rot = { u: 0, d: Math.PI, r: -Math.PI / 2, l: Math.PI / 2 }[c];
+      const base = new THREE.Mesh(beltGeo, beltSideMat); base.position.set(x, 0.016, z); grp.add(base);
+      view.convMeshes.push(add(convMat, 0.034, rot));
+    }
     else if (c === 'x' || c === 'y') { const m = new THREE.Mesh(warpGeo, new THREE.MeshBasicMaterial({ color: c === 'x' ? 0x3fe0ff : 0xff5fd2, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); grp.add(m); view.warpMeshes.push(m); }
     else if (c === 't') {
       const kx = k % W, ky = (k / W) | 0;
@@ -1570,6 +1597,9 @@ function syncStage(dt, t) {
   const fl = world.fl || '.'.repeat(W * H);
   if (fl !== view.fl) { buildFloor(fl); view.fl = fl; }
   convTex.offset.y -= dt * CONV_SPEED;
+  convMat.color.setHex(world.beltWarn && Math.sin(t * 16) > 0 ? 0xff5040 : 0xffffff);
+  if (world.beltWarn && !view.beltWarned && app === 'battle' && me.alive) showMsg('ベルトの向きが変わる！', 1400);
+  view.beltWarned = !!world.beltWarn;
   for (const m of view.warpMeshes) m.rotation.z += dt * 2;
   warnMat.opacity = 0.25 + Math.abs(Math.sin(t * 8)) * 0.45;
   const ws = world.carts || [];
