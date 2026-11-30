@@ -184,7 +184,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
   <span><kbd>マウス</kbd>見まわす</span>
   <span><kbd>クリック</kbd>爆弾</span>
   <span><kbd>Space</kbd>ジャンプ（穴もこえられる）</span>
-  <span><kbd>Shift</kbd>キック（蹴アイテム）</span>
+  <span><kbd>右クリック</kbd><kbd>Shift</kbd>キック（蹴アイテム）</span>
   <span><kbd>M</kbd>BGM</span>
   <span><kbd>Esc</kbd>メニュー</span>
 </div>
@@ -224,7 +224,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
       <kbd>クリック</kbd><span>足もとに爆弾を置く</span>
       <kbd>Space</kbd><span>ジャンプ（周りを見わたせる。穴も飛びこえられる）</span>
-      <kbd>Shift</kbd><span>キック（「蹴」を取ると、目の前の爆弾をけって転がせる）</span>
+      <kbd>右クリック / Shift</kbd><span>キック（「蹴」を取ると、目の前の爆弾をけって転がせる）</span>
       <kbd>Esc</kbd><span>メニュー（BGM・音量・感度の変更）</span>
       <kbd>M</kbd><span>BGMのオン・オフ（曲は対戦ロビーでホストが選びます）</span>
     </div>
@@ -956,11 +956,18 @@ function tickStage(dt) {
       while (c.p >= 1) { c.p -= 1; c.x += c.dx; c.y += c.dy; const [ndx, ndy] = railNext(c, G.sw || []); c.dx = ndx; c.dy = ndy; }
     }
     // トロッコが爆弾のマスを通ると、爆弾を乗せて運ぶ
+    const riders = new Set();
+    for (const sl of G.slots) {
+      if (sl.bot || !sl.alive) continue;
+      const rc = sl.id === myId() ? me.ride : (peerPresence(sl.id) || {}).rc;
+      if (typeof rc === 'number' && rc >= 0) riders.add(rc);
+    }
     G.carts.forEach((c, i) => {
+      const loaded = G.bombs.some(b => b.cart === i);
       const cx = Math.floor(c.x + .5 + c.dx * c.p), cy = Math.floor(c.y + .5 + c.dy * c.p);
       for (const b of G.bombs) {
         if (b.cart === i) { b.x = cx; b.y = cy; }
-        else if (b.cart == null && !b.vx && !b.vy && b.x === cx && b.y === cy) b.cart = i;
+        else if (b.cart == null && !b.vx && !b.vy && b.x === cx && b.y === cy && !loaded && !riders.has(i)) { b.cart = i; break; }
       }
     });
   }
@@ -1410,7 +1417,7 @@ function netTick(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), rt: myRate, rc: me.ride, w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -1451,8 +1458,15 @@ function wBlast(b) {
   return out;
 }
 
+// トロッコに爆弾か人が乗っているか
+function cartBusy(i) {
+  if (!world) return false;
+  if (world.bombs.some(b => b.cart === i)) return true;
+  return others().some(p => p.presence.rc === i && p.presence.a === 1);
+}
 function placeBomb() {
   if (!world || world.phase !== 'play' || world.cd > 0 || !me.alive || paused) return;
+  if (me.ride >= 0) { showNotice('トロッコに乗っている間は爆弾を置けません', 1400); return; }
   const x = Math.floor(me.x), y = Math.floor(me.z), si = mySlotIdx();
   if (si < 0 || wCell(x, y) !== '0' || wBombAt(x, y) || me.pending.some(p => p.x === x && p.y === y)) return;
   const mine = world.bombs.filter(b => b.owner === si).length + me.pending.length;
@@ -1533,7 +1547,7 @@ function updateMe(dt) {
     const cv = CONV[flc]; if (cv && me.jy === 0) move(cv[0] * CONV_SPEED * dt, cv[1] * CONV_SPEED * dt, dt);  // ベルトで運ばれる
     if (len > 0.1 || Math.hypot(me.vx, me.vz) > 0.5) me.bob += dt * me.speed * 3.2;
     // トロッコに近づいたら乗る
-    if (me.jy === 0 && me.rideCool <= 0 && world.carts) for (let i = 0; i < world.carts.length; i++) { const cp = cartPos(i); if (cp && Math.hypot(cp[0] - me.x, cp[1] - me.z) < 0.42) { me.ride = i; me.vx = me.vz = 0; tone(520, 0.1, 'triangle', 0.1, 200); showMsg('トロッコに乗った！（Spaceでおりる）', 1400); break; } }
+    if (me.jy === 0 && me.rideCool <= 0 && world.carts) for (let i = 0; i < world.carts.length; i++) { const cp = cartPos(i); if (cp && Math.hypot(cp[0] - me.x, cp[1] - me.z) < 0.42 && !cartBusy(i)) { me.ride = i; me.vx = me.vz = 0; tone(520, 0.1, 'triangle', 0.1, 200); showMsg('トロッコに乗った！（Spaceでおりる）', 1400); break; } }
   }
   // ワープ：乗ると相方の場所へ。出るまでもう一度は飛ばない
   {
@@ -2160,9 +2174,10 @@ document.addEventListener('pointerlockchange', () => {
 cvs.addEventListener('mousedown', e => {
   if (isTouch) return; audio();
   if (app === 'title' || paused) return;
-  if (locked()) { placeBomb(); return; }
+  if (locked()) { if (e.button === 2) tryKick(); else if (e.button === 0) placeBomb(); return; }
   lock(); dragging = true;
 });
+cvs.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', () => { dragging = false; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
 // ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
