@@ -2705,7 +2705,7 @@ function renderLobby() {
   const nb = Math.min(botN, 8 - Math.min(8, humans.length));
   const hostId = curHostId(), waiting = waitingPeers();
   $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '-----';
-  $('inviteRow').hidden = $('roomBig').hidden; $('shareBtn').hidden = !navigator.share || inApp; $('lineBtn').hidden = inApp;
+  $('inviteRow').hidden = $('roomBig').hidden || !hosting;   // 誘うボタンは部屋を作った人（ホスト）の画面のみ $('shareBtn').hidden = !navigator.share || inApp; $('lineBtn').hidden = inApp;
   const st = $('netStatus');
   if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
   else if (netState === 'joining') st.textContent = '部屋に入っています…';
