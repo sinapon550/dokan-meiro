@@ -184,7 +184,7 @@ kbd{font-family:var(--body);font-weight:700;background:#1c2331;border:1px solid 
 /* タイトルやロビーの上には操作ボタンを出さない */
 body:has(#titleOv:not([hidden])) #touch,body:has(#lobbyOv:not([hidden])) #touch,body:has(#overOv:not([hidden])) #touch{display:none!important;}
 /* スマホの横画面など高さが低い画面：タイトルと対戦ロビーを2列にして1画面に収める */
-@media (max-height:620px) and (min-width:640px){
+@media (max-height:620px) and (min-width:640px), (min-width:1000px) and (max-height:860px){
   #titleOv .card,#lobbyOv .card{max-width:min(1100px,100%);columns:2;column-gap:28px;padding-block:10px;}
   #titleOv .card>*,#lobbyOv .card>*{break-inside:avoid;}
   #titleOv .card h1,#lobbyOv .card h2,#titleOv .homeLink{column-span:all;}
@@ -245,6 +245,26 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 #kickBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 20px);bottom:calc(140px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;background:#5b2f8a;color:var(--fg);font-family:var(--display);font-size:11px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #jumpBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 96px);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;background:#2c3a55;color:var(--fg);font-family:var(--display);font-size:12px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #bombBtn{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#2a1700;font-family:var(--display);font-size:16px;border:0;box-shadow:0 4px 0 #8a5300;}
+/* タブレット（横1000px以上・高さ621〜860px）は2〜3列のまま、文字とボタンを大きめに */
+@media (min-width:1000px) and (min-height:621px) and (max-height:860px){
+  #lobbyOv #stagePrevC{width:min(240px,100%);}
+  #lobbyOv button.tbtn{font-size:14px;padding:7px 12px;}
+  #lobbyOv .plist{font-size:14px;padding:8px 12px;}
+  #lobbyOv .card h2{font-size:28px;}
+  #titleOv .card .sub,#lobbyOv .card .status{font-size:14px;}
+  #lobbyOv .row,#titleOv .row{margin-bottom:12px;}
+}
+/* 高さが低い横画面（スマホ横・A54のアプリ）：右上の地図2枚を小さく＝キックボタンと「← いちらん」にかぶらない */
+@media (max-height:500px){#mini canvas,#ohFrame{width:96px;height:83px;}#ohFrame{margin-top:4px;}}
+/* スマホ縦：「← いちらん」をタイマーの下のまん中へ、メニューは左のスティックの上へ */
+@media (max-width:520px) and (orientation:portrait){
+  html body #koyaBack{left:50%!important;top:auto!important;bottom:calc(184px + env(safe-area-inset-bottom,0px))!important;transform:translateX(-50%);}
+  #timer{padding:2px 10px 4px;gap:4px;}#timer b{font-size:24px;}#timer span{font-size:10px;}
+  #topL{top:calc(102px + env(safe-area-inset-top,0px));max-width:calc(100vw - 136px);}
+  #stats{gap:4px;}
+  #mini canvas,#ohFrame{width:84px!important;height:73px!important;}
+  #menuBtn{left:max(16px,env(safe-area-inset-left,0px));transform:none;bottom:calc(186px + env(safe-area-inset-bottom,0px));}
+}
 @media (max-width:520px){#mini canvas,#ohFrame{width:112px;height:97px;}.chip{font-size:11px;padding:4px 7px}.chip b{font-size:14px}#board{font-size:11px}}
 @media (prefers-reduced-motion:reduce){#msg{transition:none}}
 </style>
@@ -464,8 +484,8 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
   </div>
 </div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
 <script>
 (() => {
 'use strict';
@@ -790,7 +810,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], allow: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -1463,14 +1483,14 @@ function snapshot() {
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t, cart: b.cart == null ? -1 : b.cart })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase, ti: e.ti | 0, hp: e.hp || 1, inv: e.inv || 0, hopY: e.hop ? Math.sin(e.p * Math.PI) * 0.7 : 0 })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), ev: (G.ev || []).slice(-8), handoff: G.handoff || null, tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, beltWarn: !!G.beltWarn, shrinkI: G.shrinkI | 0, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-30), allow: (G.allow || []).slice(-30), ev: (G.ev || []).slice(-8), handoff: G.handoff || null, tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, beltWarn: !!G.beltWarn, shrinkI: G.shrinkI | 0, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p, fo: w.fo,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10), b.cart]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
-    wn: w.winner, kb: w.kick, ev: w.ev, ho: w.handoff || null, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, si: w.shrinkI | 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
+    wn: w.winner, kb: w.kick, al: w.allow || [], ev: w.ev, ho: w.handoff || null, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, si: w.shrinkI | 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -1481,12 +1501,12 @@ function decode(o) {
     mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
     g: o.g.replace(/[^0123]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), fo: typeof o.fo === 'string' && o.fo.length === W * H ? o.fo.replace(/[^0-7.]/g, '.') : '.'.repeat(W * H), p: o.p.replace(/[^0fbsk]/g, '0'),
     bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10, cart: typeof a[6] === 'number' ? a[6] | 0 : -1 })),
-    slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
+    slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 64), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
     firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(7, o.sg | 0)), stageKind: Math.max(0, Math.min(6, o.sk | 0)), beltWarn: o.bw === 1, shrinkI: Math.max(0, o.si | 0), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
-    kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
-    handoff: typeof o.ho === 'string' ? o.ho.slice(0, 40) : null,
+    kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 30).map(v => v.slice(0, 64)) : [], allow: Array.isArray(o.al) ? o.al.filter(v => typeof v === 'string').slice(0, 30).map(v => v.slice(0, 64)) : null,
+    handoff: typeof o.ho === 'string' ? o.ho.slice(0, 64) : null,
     ev: Array.isArray(o.ev) ? o.ev.filter(Array.isArray).slice(-8).map(a => [a[0] | 0, a[1] | 0, typeof a[2] === 'number' ? a[2] | 0 : -1, a[3] | 0, a[4] | 0]) : [],
     fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxythHS]/g, '.') : '.'.repeat(W * H),
     carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).filter(Array.isArray).map(a => [Math.max(0, Math.min(W - 1, a[0] | 0)), Math.max(0, Math.min(H - 1, a[1] | 0)), Math.sign(a[2] | 0), Math.sign(a[3] | 0), Math.max(0, Math.min(1, +a[4] || 0))]) : [],
@@ -1495,9 +1515,9 @@ function decode(o) {
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.ev = (w.ev || []).slice(); g.evSeq = g.ev.length ? g.ev[g.ev.length - 1][0] : 0; g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(a => ({ x: a[0], y: a[1], dx: a[2], dy: a[3], p: a[4] })); g.sw = (w.sw || '').split('').map(Number); g.swT = 0; g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.allow = (w.allow || []).slice(); g.ev = (w.ev || []).slice(); g.evSeq = g.ev.length ? g.ev[g.ev.length - 1][0] : 0; g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(a => ({ x: a[0], y: a[1], dx: a[2], dy: a[3], p: a[4] })); g.sw = (w.sw || '').split('').map(Number); g.swT = 0; g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
-  g.bombs = w.bombs.map(b => ({ ...b, cart: b.cart >= 0 ? b.cart : undefined })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
+  g.bombs = w.bombs.map(b => ({ ...b, cart: b.cart >= 0 ? b.cart : undefined })); g.bombSeq = g.bombs.reduce((m, b) => Math.max(m, b.id | 0), 0);
   for (let k = 0; k < W * H; k++) {
     if (w.f[k] !== '0') g.flames.set(k, { x: k % W, y: (k / W) | 0, t: +w.f[k] / 10 });
     if (w.p[k] !== '0') g.pu.set(k, { type: CHT[w.p[k]], born: 0 });
@@ -1506,7 +1526,7 @@ function gFromWorld(w) {
     const sl = makeSlot({ id: s.id, name: s.name, bot: s.bot }, i, [s.sx, s.sy], { wins: s.wins });
     sl.alive = s.alive; sl.x = s.x; sl.z = s.z; sl.yaw = s.yaw; sl.team = s.team | 0;
     if (s.bot) { const cx = Math.floor(s.x), cy = Math.floor(s.z); Object.assign(sl.ai, { cx, cy, tx: cx, ty: cy, p: 1 }); }
-    const p = peerPresence(s.id); if (p && Array.isArray(p.bq)) sl.lastBq = Math.max(0, ...p.bq.map(q => Array.isArray(q) ? q[0] | 0 : 0));
+    const p = peerPresence(s.id); if (p && Array.isArray(p.bq)) sl.lastBq = p.bq.slice(0, 20).reduce((m, q) => Math.max(m, Array.isArray(q) ? q[0] | 0 : 0), 0);
     return sl;
   });
   if (g.phase === 'end') g.endT = 2;
@@ -1516,7 +1536,7 @@ function gFromWorld(w) {
 // =====================================================================
 // NET（room の presence だけで同期する）
 // =====================================================================
-let roomNo = '', joinedAt = 0;
+let roomNo = '', joinedAt = 0, netTrust = null, trustLostT = 0, aloneT = 0;
 let roomApi = null, nr = null, myPeer = 'me', hosting = true, R = null, noHostT = 0, sendT = 0, netState = 'off', netKind = 'claude';
 
 // ---- Claude の外（ふつうのWebページ）では PeerJS で同じ形の部屋を作る ----
@@ -1527,7 +1547,7 @@ class P2PRoom {
     this.name = name; this.hubId = 'dokanmeiro-v' + VER + '-' + name;
     this.me = 'p' + Math.random().toString(36).slice(2, 10);
     this.myPres = {}; this.state = new Map(); this.conns = new Map();
-    this.peer = null; this.hubConn = null; this.isHub = false; this.closed = false; this.dirty = true;
+    this.peer = null; this.hubConn = null; this.isHub = false; this.closed = false; this.dirty = true; this.pend = new Set(); this.banned = new Set();
     this.snap = null; this.timer = setInterval(() => this.flush(), 50);
     this.start();
   }
@@ -1538,23 +1558,25 @@ class P2PRoom {
     this.peer = hp;
     hp.on('open', () => {
       if (this.peer !== hp) return;
-      this.isHub = true; this.state = new Map(); this.snap = null;
+      this.isHub = true; this.state = new Map(); this.snap = null; this.me = this.hubId; this.dirty = true;
       hp.on('connection', c => {
-        // 荒らし対策：同じ部屋は10接続まで・送りすぎと大きすぎるデータは捨てる
-        if (this.conns.size >= 10) { setTimeout(() => { try { c.close(); } catch (e) {} }, 300); return; }
+        // 荒らし対策：同じ部屋は開きかけも入れて10接続まで・外した人は入れない・送りすぎと大きすぎるデータは捨てる
+        if (this.conns.size + this.pend.size >= 10 || this.banned.has(c.peer)) { setTimeout(() => { try { c.close(); } catch (e) {} }, 300); return; }
+        this.pend.add(c);
+        const openTO = setTimeout(() => { if (this.pend.has(c)) { this.pend.delete(c); try { c.close(); } catch (e) {} } }, 8000);
         let win = 0, cnt = 0;
         c.on('data', d => {
           if (!d || typeof d !== 'object') return;
           const now = Date.now(); if (now - win > 1000) { win = now; cnt = 0; } if (++cnt > 60) return;
-          if (d.t === 'p' && typeof d.id === 'string' && d.id.length < 40 && d.p && typeof d.p === 'object') {
+          if (d.t === 'p' && d.p && typeof d.p === 'object' && !Array.isArray(d.p)) {
             let size = 0; try { size = JSON.stringify(d.p).length; } catch (e) { return; }
             if (size > 6000) return;
-            if (c.peerLabel && c.peerLabel !== d.id) return;
-            c.peerLabel = d.id; this.state.set(d.id, { presence: d.p, updatedAt: Date.now() }); this.dirty = true; this.snap = null;
+            // 名乗った id ではなく、接続元の id で記録する（ほかの人のなりすましを防ぐ）
+            c.peerLabel = c.peer; this.state.set(c.peer, { presence: d.p, updatedAt: Date.now() }); this.dirty = true; this.snap = null;
           }
         });
-        c.on('open', () => { this.conns.set(c.connectionId, c); this.dirty = true; });
-        const gone = () => { this.conns.delete(c.connectionId); if (c.peerLabel) this.state.delete(c.peerLabel); this.dirty = true; this.snap = null; };
+        c.on('open', () => { this.pend.delete(c); clearTimeout(openTO); if (this.banned.has(c.peer)) { try { c.close(); } catch (e) {} return; } this.conns.set(c.connectionId, c); this.dirty = true; });
+        const gone = () => { this.pend.delete(c); this.conns.delete(c.connectionId); if (c.peerLabel && ![...this.conns.values()].some(o => o.peer === c.peerLabel)) this.state.delete(c.peerLabel); this.dirty = true; this.snap = null; };
         c.on('close', gone); c.on('error', gone);
       });
     });
@@ -1568,14 +1590,18 @@ class P2PRoom {
   startClient() {
     this.cleanupPeer();
     const cp = new Peer(PEER_OPT); this.peer = cp;
-    cp.on('open', () => {
+    cp.on('open', id => {
       if (this.peer !== cp) return;
+      this.me = id || cp.id || this.me; this.dirty = true;
       const c = cp.connect(this.hubId, { reliable: true }); this.hubConn = c;
       c.on('open', () => { this.dirty = true; });
+      let win = 0, cnt = 0;
       c.on('data', d => {
-        if (!d || d.t !== 'all' || !Array.isArray(d.list)) return;
+        const now = Date.now(); if (now - win > 1000) { win = now; cnt = 0; } if (++cnt > 40) return;
+        if (!d || d.t !== 'all' || !Array.isArray(d.list) || d.list.length > 12) return;
         const m = new Map();
-        for (const it of d.list) if (Array.isArray(it) && typeof it[0] === 'string' && it[1] && typeof it[1] === 'object' && it[0] !== this.me) {
+        for (const it of d.list) if (Array.isArray(it) && typeof it[0] === 'string' && it[0].length <= 64 && it[1] && typeof it[1] === 'object' && !Array.isArray(it[1]) && it[0] !== this.me) {
+          let size = 0; try { size = JSON.stringify(it[1]).length; } catch (e) { continue; } if (size > 9000) continue;
           const old = this.state.get(it[0]);
           m.set(it[0], { presence: it[1], updatedAt: old ? old.updatedAt : Date.now() });
         }
@@ -1608,6 +1634,9 @@ class P2PRoom {
     for (const [id, s] of this.state) if (id !== this.me) list.push({ peer: id, presence: s.presence, sameTab: false, isMe: false, kind: 'viewer', by: null, guest: false, updatedAt: s.updatedAt });
     this.snap = list; return list;
   }
+  // この人を部屋から外す（まとめ役のときのみ効く）。同じ接続元は入り直せない
+  drop(id) { this.banned.add(id); for (const c of this.conns.values()) if (c.peer === id) { try { c.close(); } catch (e) {} } this.state.delete(id); this.dirty = true; this.snap = null; }
+  get hubPeer() { return this.hubId; }
   leave() { this.closed = true; clearInterval(this.timer); clearTimeout(this.rt); this.cleanupPeer(); return Promise.resolve(); }
 }
 const roomReady = (async () => {
@@ -1619,13 +1648,21 @@ const myId = () => myPeer;
 function peersList() { try { return nr ? nr.peers() : []; } catch (e) { return []; } }
 function others() { return peersList().filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.v === VER); }
 function peerPresence(id) { const p = peersList().find(q => q.peer === id); return p && p.presence && p.presence.v === VER ? p.presence : null; }
+const needApprove = () => netKind === 'p2p' && !!(nr && nr.hubPeer);
+// まだ「いれる」を押していない人（ホストの画面に出す）
+function waitingPeers() {
+  if (!hosting || !needApprove()) return [];
+  const allow = G.allow || [], kick = G.kick || [];
+  return others().filter(p => !kick.includes(p.peer) && !allow.includes(p.peer)).slice(0, 6);
+}
 function currentHumans() {
   const list = [{ id: myId(), name: myName || 'あなた' }];
   const kicked = hosting ? (G && G.kick || []) : (R && R.kick || []);
-  for (const p of others()) if (!kicked.includes(p.peer)) list.push({ id: p.peer, name: clean(p.presence.n) || '名なし' });
+  const gate = needApprove(), allow = hosting ? (G && G.allow || []) : (R && R.allow || []), hid = curHostId();
+  for (const p of others()) if (!kicked.includes(p.peer) && (!gate || p.peer === hid || allow.includes(p.peer))) list.push({ id: p.peer, name: clean(p.presence.n) || '名なし' });
   return list.sort((a, b) => a.id < b.id ? -1 : 1);
 }
-// 合言葉はそのまま送らず、ハッシュにして部屋の目印にする（合言葉を知らないと同じ部屋を見つけられない）
+// 部屋番号はハッシュにして部屋の目印にする（5けたなので当てずっぽうで入られることはある＝ホストの「いれる」で守る）
 async function roomKey(word) {
   const s = 'dokan-meiro:' + word;
   try {
@@ -1649,7 +1686,7 @@ async function joinRoom(word) {
   const key = await roomKey('room:' + word); roomNo = word; joinedAt = performance.now();
   try { nr = await roomApi.join('dokan-' + key); netState = 'on'; }
   catch (e) { nr = roomApi; netState = 'lobby'; }
-  hosting = false; R = null; noHostT = 0;
+  hosting = false; R = null; noHostT = 0; netTrust = null; trustLostT = 0; aloneT = 0;
   const mine = nr.peers().find(p => p.sameTab); if (mine) myPeer = mine.peer;
 }
 function leaveRoom() {
@@ -1657,10 +1694,31 @@ function leaveRoom() {
   else if (nr) nr.presence({ v: null, w: null }).catch(() => {});
   nr = null; hosting = true; myPeer = 'me'; netState = 'off';
 }
+// PeerJS の部屋のホスト決め：ラウンド数などの名乗りは信じない
+function p2pHostTick(dt, os, hosts) {
+  const HUB = nr.hubPeer, present = id => id === myPeer || os.some(p => p.peer === id);
+  if (!netTrust || !present(netTrust)) { trustLostT += dt; if (!netTrust || trustLostT > 1.6) { netTrust = HUB; trustLostT = 0; } } else trustLostT = 0;
+  aloneT = nr.connected() || os.length ? 0 : aloneT + dt;
+  const mayHost = netTrust === myPeer || (netTrust === HUB && (myPeer === HUB || aloneT > 2));
+  if (hosting) {
+    if (G.handoff && hosts.some(h => h.peer === G.handoff)) { hosting = false; netTrust = G.handoff; R = null; showNotice('ホストを渡しました', 1800); }
+    else if (!mayHost) { hosting = false; R = null; }
+  }
+  if (hosting) return;
+  const th = hosts.find(p => p.peer === netTrust);
+  if (th) {
+    const w = decode(th.presence.w);
+    if (w && th.presence.w.ho === myPeer) { hosting = true; G = gFromWorld(w); G.handoff = null; netTrust = myPeer; showNotice('ホストになりました', 1800); return; }
+    if (w) R = w;
+  } else if (R && typeof R.handoff === 'string' && hosts.some(h => h.peer === R.handoff)) netTrust = R.handoff;
+  if (netTrust === myPeer || (netTrust === HUB && (myPeer === HUB || aloneT > 2))) { hosting = true; G = R ? gFromWorld(R) : newG('battle'); }
+}
+const curHostId = () => hosting ? myId() : (netKind === 'p2p' && nr && nr.hubPeer ? netTrust : (others().find(p => p.presence.w) || {}).peer);
 function netTick(dt) {
   if (!nr) return;
   const mine = peersList().find(p => p.sameTab); if (mine) myPeer = mine.peer;
   const os = others(), hosts = os.filter(p => p.presence.w);
+  if (netKind === 'p2p' && nr.hubPeer) { p2pHostTick(dt, os, hosts); return netSend(dt); }
   const better = (a, b) => (a.presence.w.rd | 0) > (b.presence.w.rd | 0) || ((a.presence.w.rd | 0) === (b.presence.w.rd | 0) && a.peer < b.peer);
   if (hosting) {
     // ホストを渡した相手がホストを始めたら、自分はやめる
@@ -1680,6 +1738,9 @@ function netTick(dt) {
       }
     }
   }
+  netSend(dt);
+}
+function netSend(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
@@ -2617,7 +2678,7 @@ function renderLobby() {
   const humans = currentHumans();
   const botN = hosting ? G.botN : (R ? R.botN : 3);
   const nb = Math.min(botN, 8 - Math.min(8, humans.length));
-  const hostId = hosting ? myId() : (others().find(p => p.presence.w) || {}).peer;
+  const hostId = curHostId(), waiting = waitingPeers();
   $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '-----';
   const st = $('netStatus');
   if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
@@ -2628,7 +2689,7 @@ function renderLobby() {
   else st.textContent = `いま${humans.length}人。この部屋番号を友だちに伝えると、タイトル画面の「友だちの部屋番号」から入れます。`;
   const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
   const pl = $('plist');
-  const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId), rateOf(h.id)]), nb, hostId, hosting, hosting ? G.handoff : null, [...wins], hosting ? G.teamMode : (R ? R.teamMode : 0), hosting ? G.cpuLv : (R ? R.cpuLv : 1)]);
+  const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId), rateOf(h.id)]), nb, hostId, hosting, hosting ? G.handoff : null, [...wins], hosting ? G.teamMode : (R ? R.teamMode : 0), hosting ? G.cpuLv : (R ? R.cpuLv : 1), waiting.map(p => p.peer)]);
   if (pl.dataset.sig === sig) return renderLobbyRest(humans, nb, botN, hostId);
   pl.dataset.sig = sig; pl.textContent = '';
   const addRow = (color, name, tag, w, kickId) => {
@@ -2640,10 +2701,10 @@ function renderLobby() {
     if (kickId) {
       const hb = document.createElement('button'); hb.type = 'button'; hb.className = 'give'; hb.textContent = G.handoff === kickId ? '渡しています…' : 'ホストを渡す';
       hb.setAttribute('aria-label', name + 'にホストを渡す');
-      hb.addEventListener('click', () => { if (hosting && G.phase === 'lobby') { G.handoff = kickId; pl.dataset.sig = ''; renderLobby(); } });
+      hb.addEventListener('click', () => { if (hosting && G.phase === 'lobby') { G.handoff = kickId; if (G.allow && !G.allow.includes(myId())) G.allow.push(myId()); pl.dataset.sig = ''; renderLobby(); } });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'kick'; b.textContent = '外す';
       b.setAttribute('aria-label', name + 'を部屋から外す');
-      b.addEventListener('click', () => { if (hosting && !G.kick.includes(kickId)) { G.kick.push(kickId); pl.dataset.sig = ''; renderLobby(); } });
+      b.addEventListener('click', () => { if (hosting && !G.kick.includes(kickId)) { G.kick.push(kickId); if (nr && nr.drop) nr.drop(kickId); pl.dataset.sig = ''; renderLobby(); } });
       k.append(hb, b);
     }
     pl.append(d, n, tg, ww, k);
@@ -2651,6 +2712,19 @@ function renderLobby() {
   const tmode = hosting ? G.teamMode : (R ? R.teamMode : 0), lcol = i => tmode ? TEAM_COLORS[i % 2] : COLORS[i % 8];
   humans.slice(0, 8).forEach((h, i) => addRow(lcol(i), (h.id === myId() ? meLabel() : h.name) + '　R' + rateOf(h.id), h.id === hostId ? 'ホスト' : isReady(h.id, hostId) ? '✔ レディー' : '準備中', wins.get(h.id), hosting && h.id !== myId() ? h.id : null));
   for (let i = 0; i < nb; i++) addRow(lcol(humans.length + i), 'CPU' + (i + 1) + '　R' + CPU_RATE[(hosting ? G.cpuLv : (R ? R.cpuLv : 1)) | 0], 'CPU', wins.get('cpu' + (i + 1)));
+  // 入りたい人：ホストが「いれる」を押すまで試合に入らない（知らない人が勝手に入れないように）
+  waiting.forEach((p, i) => {
+    const d = document.createElement('span'); d.className = 'dot'; d.style.background = '#888';
+    const n = document.createElement('span'); n.textContent = 'はいりたい人 ' + (i + 1);
+    const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = 'まってる';
+    const k = document.createElement('span'); k.style.gridColumn = 'span 2';
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'give'; ok.textContent = 'いれる';
+    ok.addEventListener('click', () => { if (hosting && !G.allow.includes(p.peer)) { G.allow.push(p.peer); pl.dataset.sig = ''; renderLobby(); } });
+    const ng = document.createElement('button'); ng.type = 'button'; ng.className = 'kick'; ng.textContent = 'ことわる';
+    ng.addEventListener('click', () => { if (hosting && !G.kick.includes(p.peer)) { G.kick.push(p.peer); if (nr && nr.drop) nr.drop(p.peer); pl.dataset.sig = ''; renderLobby(); } });
+    k.append(ok, ng); pl.append(d, n, tg, k);
+  });
+  if (waiting.length) tone(880, 0.08, 'triangle', 0.06);
   if (humans.length > 8) { const n = document.createElement('span'); n.style.gridColumn = '1 / -1'; n.className = 'tag'; n.textContent = `9人目からは見学になります（${humans.length - 8}人）`; pl.append(n); }
   renderLobbyRest(humans, nb, botN, hostId);
 }
@@ -2690,7 +2764,8 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   if (!hosting) {
     wm.hidden = false;
     const hp = hostId ? peerPresence(hostId) : null;
-    wm.textContent = !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || '名なし'}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してください。';
+    const gateWait = needApprove() && R && hostId && !(R.allow || []).includes(myId()) && hostId !== myId();
+    wm.textContent = gateWait ? 'ホストが「いれる」を おすのを まっています…' : !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || '名なし'}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してください。';
   } else if (players.length + nb < 2) { wm.hidden = false; wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってください。'; }
   else if (!allReady) { wm.hidden = false; wm.textContent = 'みんながレディーを押すと始められます。押さない人は「外す」で外せます。'; }
   else wm.hidden = true;
@@ -2968,6 +3043,7 @@ function frame(now) {
   const hurry = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl <= SHRINK_START);
   if (hurry && !bgm.fast && me.alive) showNotice('ステージがせまくなる！ 赤い床から離れて', 2200);
   bgm.fast = hurry;
+  if (app === 'battle' && hosting && nr && nr.drop && G.kick && G.kick.length && myId() === nr.hubPeer) for (const id of G.kick) if (!(nr.banned && nr.banned.has(id))) nr.drop(id);
   if (app === 'battle' && !hosting && R && R.kick && myId() !== 'me' && R.kick.includes(myId())) { toTitle(); showMsg('ホストに部屋から外されました', 4000); }
   if (!paused && (app === 'adv' || (app === 'battle' && hosting))) tickSim(dt, t);
   if (app === 'adv' || hosting || app === 'title') world = snapshot(); else if (R) world = R;
