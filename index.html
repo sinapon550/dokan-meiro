@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<title>ドカン迷路</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700&display=swap">
+<style>
+/* 一画面のゲーム。3D画面いっぱい＋四隅にHUD。夜の倉庫っぽい暗い単一テーマ */
+:root{
+  --bg:#0e1219;
+  --fg:#f4efe4;
+  --accent:#ffb02e;
+  --danger:#ff4a36;
+  --panel:rgba(10,14,22,.8);
+  --muted:#a3abbd;
+  --line:rgba(255,255,255,.1);
+  --display:'Dela Gothic One','Hiragino Sans','Yu Gothic',sans-serif;
+  --body:'M PLUS 1p','Hiragino Sans','Yu Gothic',sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important;}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--body);}
+#wrap{position:fixed;inset:0;}
+#wrap canvas{display:block;width:100%;height:100%;touch-action:none;}
+.hud{position:fixed;pointer-events:none;font-variant-numeric:tabular-nums;}
+#topL{top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;max-width:58vw;}
+#stats{display:flex;gap:8px;flex-wrap:wrap;}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;display:flex;gap:6px;align-items:baseline;}
+.chip b{font-family:var(--display);font-weight:400;font-size:17px;color:var(--accent);}
+#board{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px;display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;width:max-content;max-width:100%;}
+#board .dot{width:10px;height:10px;border-radius:50%;}
+#board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em;}
+#board .out{opacity:.35;text-decoration:line-through;}
+#board .w{color:var(--accent);}
+#mini{top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;}
+#mini canvas{display:block;width:150px;height:130px;image-rendering:pixelated;}
+#cross{left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--fg);opacity:.7;}
+#danger{inset:0;box-shadow:inset 0 0 120px 30px var(--danger);opacity:0;}
+#flash{inset:0;background:#fff;opacity:0;}
+#msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
+#hint{left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--muted);padding:0 16px;}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.84);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-y:auto;}
+.card{max-width:540px;width:100%;padding-block:24px;}
+.card h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,10vw,72px);margin:0 0 4px;line-height:1;color:var(--accent);text-wrap:balance;text-shadow:0 5px 0 #4a2a00;}
+.card h2{font-family:var(--display);font-weight:400;font-size:28px;margin:0 0 12px;color:var(--accent);}
+.sub{color:var(--muted);margin:0 0 18px;font-size:14px;line-height:1.6;}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin:0 0 18px;}
+kbd{font-family:var(--body);font-weight:700;background:#1c2331;border:1px solid #2e3850;border-bottom-width:3px;border-radius:4px;padding:1px 7px;font-size:12px;white-space:nowrap;}
+.items{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 18px;}
+.items b{color:var(--fg);}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;}
+label.f{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;}
+input[type=text]{font:inherit;font-size:15px;background:#161c28;color:var(--fg);border:1px solid #2e3850;border-radius:6px;padding:8px 10px;width:12em;max-width:100%;}
+input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+button.go,button.sec{font-family:var(--display);font-size:18px;border:0;border-radius:8px;padding:11px 24px;cursor:pointer;}
+button.go{background:var(--accent);color:#2a1700;box-shadow:0 4px 0 #8a5300;}
+button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #8a5300;}
+button.go:disabled{opacity:.4;cursor:default;transform:none;}
+button.sec{background:#1f2738;color:var(--fg);box-shadow:0 4px 0 #0b0f18;font-size:15px;padding:9px 16px;}
+button.small{font:700 16px var(--body);width:34px;height:34px;border-radius:6px;border:1px solid #2e3850;background:#1c2331;color:var(--fg);cursor:pointer;}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px;}
+.plist button.kick{font:700 11px var(--body);background:transparent;color:var(--danger);border:1px solid currentColor;border-radius:4px;padding:2px 6px;cursor:pointer;}
+.plist{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:6px 10px;align-items:center;background:#121825;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:14px;}
+.plist .dot{width:12px;height:12px;border-radius:50%;}
+.plist .tag{font-size:11px;color:var(--muted);}
+.plist .w{color:var(--accent);font-variant-numeric:tabular-nums;}
+.status{font-size:12px;color:var(--muted);margin:0 0 14px;}
+#touch{display:none;}
+.touch #touch{display:block;}
+#joy{position:fixed;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.3);}
+#bombBtn{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#2a1700;font-family:var(--display);font-size:16px;border:0;box-shadow:0 4px 0 #8a5300;}
+@media (max-width:520px){#mini canvas{width:112px;height:97px;}.chip{font-size:11px;padding:4px 7px}.chip b{font-size:14px}#board{font-size:11px}}
+@media (prefers-reduced-motion:reduce){#msg{transition:none}}
+</style>
+
+<div id="wrap"></div>
+<div class="hud" id="danger"></div>
+<div class="hud" id="flash"></div>
+<div class="hud" id="cross"></div>
+<div class="hud" id="topL">
+  <div id="stats"></div>
+  <div id="board" hidden></div>
+</div>
+<div class="hud" id="mini"><canvas id="miniC" width="150" height="130"></canvas></div>
+<div class="hud" id="msg"></div>
+<div class="hud" id="hint"></div>
+
+<div id="touch">
+  <div id="joy"><div id="knob"></div></div>
+  <button id="bombBtn" type="button">爆弾</button>
+</div>
+
+<div class="overlay" id="titleOv">
+  <div class="card">
+    <h1>ドカン迷路</h1>
+    <p class="sub">箱だらけの迷路を自分の目線で歩いて、爆弾で道をひらく一人称アクション。</p>
+    <div class="row">
+      <label class="f" for="nameIn">名前（対戦で表示）<input type="text" id="nameIn" maxlength="10" placeholder="なまえ"></label>
+    </div>
+    <div class="row">
+      <button class="go" id="battleBtn" type="button">対戦（8人まで）</button>
+      <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
+    </div>
+    <div class="keys">
+      <kbd>W A S D</kbd><span>歩く</span>
+      <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
+      <kbd>クリック / Space</kbd><span>足もとに爆弾を置く</span>
+    </div>
+    <div class="items">
+      <span><b>火</b> 火力が1マス伸びる</span>
+      <span><b>弾</b> 置ける爆弾が1個増える</span>
+      <span><b>速</b> 歩くのが速くなる</span>
+    </div>
+    <p class="sub">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げてください。右上の地図に爆弾とほかの人が出ます。</p>
+  </div>
+</div>
+
+<div class="overlay" id="lobbyOv" hidden>
+  <div class="card">
+    <h2 id="lobbyTitle">対戦ロビー</h2>
+    <div class="row">
+      <label class="f" for="roomIn">合言葉（同じ合言葉を入れた人だけが同じ部屋に入れます）<input type="text" id="roomIn" maxlength="24" autocomplete="off"></label>
+      <button class="sec" id="roomBtn" type="button" style="align-self:flex-end">この合言葉で入る</button>
+    </div>
+    <p class="status" id="netStatus">つないでいます…</p>
+    <div class="plist" id="plist"></div>
+    <div class="row" id="hostCtl">
+      <span>CPUの数</span>
+      <button class="small" id="botMinus" type="button" aria-label="CPUを減らす">−</button>
+      <b id="botN" style="font-family:var(--display);font-weight:400;font-size:20px;min-width:1.5em;text-align:center">3</b>
+      <button class="small" id="botPlus" type="button" aria-label="CPUを増やす">＋</button>
+    </div>
+    <p class="sub" id="waitMsg" hidden></p>
+    <div class="row">
+      <button class="go" id="roundBtn" type="button">はじめる</button>
+      <button class="sec" id="backBtn" type="button">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="pauseOv" hidden>
+  <div class="card" style="text-align:center">
+    <h2>一時停止</h2>
+    <p class="sub">クリックで再開</p>
+    <div class="row" style="justify-content:center">
+      <button class="go" id="resumeBtn" type="button">つづける</button>
+      <button class="sec" id="quitBtn" type="button">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overOv" hidden>
+  <div class="card" style="text-align:center">
+    <h2>ゲームオーバー</h2>
+    <p class="sub" id="overSub"></p>
+    <div class="row" style="justify-content:center">
+      <button class="go" id="retryBtn" type="button">もう一回</button>
+      <button class="sec" id="overBack" type="button">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+const W = 15, H = 13, VER = 2;
+const $ = id => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+const COLORS = ['#ff5a4d', '#4d8cff', '#3fd47f', '#ffd23f', '#b06cff', '#3fe0e0', '#ff9a3c', '#ff7ac8'];
+const SPAWNS = [[1, 1], [13, 11], [13, 1], [1, 11], [7, 1], [7, 11], [1, 6], [13, 6]];
+const TYPES = ['fire', 'bomb', 'speed'];
+const TCH = { fire: 'f', bomb: 'b', speed: 's' }, CHT = { f: 'fire', b: 'bomb', s: 'speed' };
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const idx = (x, y) => y * W + x;
+const isWall = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x % 2 === 0 && y % 2 === 0);
+const r2 = v => Math.round(v * 100) / 100;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clean = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯]/g, '').trim().slice(0, 10);
+
+// ---------- three ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+$('wrap').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f16);
+scene.fog = new THREE.Fog(0x0b0f16, 4, 14);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 80);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x2a1f14, 0.75));
+const sun = new THREE.DirectionalLight(0xfff0d8, 0.55); sun.position.set(4, 10, 6); scene.add(sun);
+const lamp = new THREE.PointLight(0xffe2b0, 0.6, 6); scene.add(lamp);
+const boomLights = [];
+for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xff8a2a, 0, 7); l.userData.t = 0; scene.add(l); boomLights.push(l); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function tex(draw, size = 64) {
+  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.anisotropy = 4; return t;
+}
+const wallTex = tex((g, s) => {
+  g.fillStyle = '#4d5670'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(${rnd(0,40)|0},${rnd(0,40)|0},${rnd(30,70)|0},.25)`; g.fillRect(rnd(0,s),rnd(0,s),2,2); }
+  g.strokeStyle = '#2a3043'; g.lineWidth = 3; [[0,0,s,s/2],[-s/2,s/2,s,s/2],[s/2,s/2,s,s/2]].forEach(r => g.strokeRect(...r));
+  g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(2, 2, s - 4, 3);
+});
+const crateTex = tex((g, s) => {
+  g.fillStyle = '#9a6233'; g.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 16) { g.fillStyle = y % 32 ? '#a86c39' : '#8f5a2e'; g.fillRect(0, y, s, 15); g.fillStyle = '#5a3418'; g.fillRect(0, y + 15, s, 1); }
+  g.strokeStyle = '#4e2c12'; g.lineWidth = 5; g.strokeRect(2, 2, s - 4, s - 4);
+  g.beginPath(); g.moveTo(4, 4); g.lineTo(s - 4, s - 4); g.stroke();
+});
+const floorTex = tex((g, s) => {
+  g.fillStyle = '#2a3a2c'; g.fillRect(0, 0, s, s); g.fillStyle = '#314433'; g.fillRect(2, 2, s - 4, s - 4);
+  for (let i = 0; i < 120; i++) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(rnd(0,s),rnd(0,s),2,2); }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(W, H);
+const iconTex = (ch, bg) => tex((g, s) => {
+  g.fillStyle = bg; g.fillRect(0, 0, s, s); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(3, 3, s - 6, s - 6);
+  g.fillStyle = '#fff'; g.font = 'bold 40px "Hiragino Sans","Yu Gothic",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, s / 2, s / 2 + 2);
+});
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+const crateMat = new THREE.MeshLambertMaterial({ map: crateTex });
+const flameGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff1a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+const bombGeo = new THREE.SphereGeometry(0.3, 20, 16);
+const bombMat = new THREE.MeshLambertMaterial({ color: 0x1b1d26 });
+const fuseGeo = new THREE.SphereGeometry(0.06, 8, 8);
+const PUMAT = {
+  fire: new THREE.MeshLambertMaterial({ map: iconTex('火', '#d8401f'), emissive: 0x401000 }),
+  bomb: new THREE.MeshLambertMaterial({ map: iconTex('弾', '#2e5bd8'), emissive: 0x001040 }),
+  speed: new THREE.MeshLambertMaterial({ map: iconTex('速', '#1f9a58'), emissive: 0x003015 }),
+};
+const puGeo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+const blobGeo = new THREE.SphereGeometry(0.34, 20, 16);
+const eyeGeo = new THREE.SphereGeometry(0.075, 10, 8), pupilGeo = new THREE.SphereGeometry(0.04, 8, 6);
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), pupilMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const bodyGeo = new THREE.CylinderGeometry(0.2, 0.25, 0.48, 14), headGeo = new THREE.SphereGeometry(0.19, 16, 12), visorGeo = new THREE.BoxGeometry(0.26, 0.08, 0.06);
+const visorMat = new THREE.MeshBasicMaterial({ color: 0x0a0c12 });
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: floorTex }));
+floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, H / 2); scene.add(floor);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isWall(x, y)) { const m = new THREE.Mesh(boxGeo, wallMat); m.position.set(x + .5, .5, y + .5); scene.add(m); }
+
+// ---------- audio ----------
+let ac = null;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
+function tone(freq, dur, type = 'square', vol = 0.12, slide = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+function boomSound(dist) {
+  if (!ac) return;
+  const len = 0.6, buf = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = ac.createGain(); g.gain.value = Math.max(0.04, 0.55 - dist * 0.04);
+  src.connect(f).connect(g).connect(ac.destination); src.start();
+}
+
+// =====================================================================
+// SIM（ホストだけが動かす本物の盤面）
+// =====================================================================
+let G = null;
+function newG(mode) {
+  return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [] };
+}
+function genGrid(density, keep) {
+  const g = [];
+  for (let y = 0; y < H; y++) { g.push([]); for (let x = 0; x < W; x++) g[y].push(isWall(x, y) ? 1 : (!keep.has(idx(x, y)) && Math.random() < density ? 2 : 0)); }
+  return g;
+}
+function spawnClear(list) {
+  const s = new Set();
+  for (const [x, y] of list) {
+    s.add(idx(x, y));
+    for (const [dx, dy] of DIRS) {
+      if (isWall(x + dx, y + dy)) continue;
+      s.add(idx(x + dx, y + dy));
+      if (!isWall(x + dx * 2, y + dy * 2)) s.add(idx(x + dx * 2, y + dy * 2));
+    }
+  }
+  return s;
+}
+function hideItems(rate, minBag) {
+  const crates = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (G.grid[y][x] === 2) crates.push(idx(x, y));
+  crates.sort(() => Math.random() - .5);
+  const bag = minBag.slice();
+  const n = Math.max(bag.length, Math.floor(crates.length * rate));
+  const cyc = ['fire', 'bomb', 'fire', 'speed', 'bomb'];
+  for (let i = bag.length; i < n; i++) bag.push(cyc[i % cyc.length]);
+  G.hidden = new Map(); bag.forEach((t, i) => { if (crates[i] !== undefined) G.hidden.set(crates[i], t); });
+}
+const gBombAt = (x, y) => G.bombs.find(b => b.x === x && b.y === y);
+function gBlast(b) {
+  const out = [[b.x, b.y]];
+  for (const [dx, dy] of DIRS) for (let i = 1; i <= b.range; i++) {
+    const x = b.x + dx * i, y = b.y + dy * i;
+    if (G.grid[y][x] === 1) break;
+    out.push([x, y]);
+    if (G.grid[y][x] === 2 || gBombAt(x, y)) break;
+  }
+  return out;
+}
+function gPlaceBomb(owner, x, y, range) {
+  if (G.phase !== 'play' || G.cd > 0) return false;
+  const s = G.slots[owner]; if (!s || !s.alive) return false;
+  if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || G.grid[y][x] || gBombAt(x, y)) return false;
+  if (G.bombs.filter(b => b.owner === owner).length >= s.mb) return false;
+  G.bombs.push({ id: ++G.bombSeq, x, y, range: Math.max(1, Math.min(8, range | 0)), owner, t: 2.6 });
+  return true;
+}
+function gExplode(b) {
+  const i = G.bombs.indexOf(b); if (i < 0) return;
+  const cells = gBlast(b);
+  G.bombs.splice(i, 1);
+  for (const [x, y] of cells) {
+    if (G.grid[y][x] === 2) {
+      G.grid[y][x] = 0; G.score += 10;
+      const t = G.hidden.get(idx(x, y)); if (t) G.pu.set(idx(x, y), { type: t, born: 0.65 });
+    }
+    const ob = gBombAt(x, y); if (ob) ob.t = Math.min(ob.t, 0.09);
+    const f = G.flames.get(idx(x, y));
+    if (f) f.t = 0.6; else G.flames.set(idx(x, y), { x, y, t: 0.6 });
+  }
+}
+function makeSlot(p, i, sp, prev) {
+  return { id: p.id, name: p.name, bot: !!p.bot, ci: i, alive: true, wins: prev ? prev.wins : 0, sx: sp[0], sy: sp[1],
+    x: sp[0] + .5, z: sp[1] + .5, yaw: 0, mb: 1, range: 2, speed: p.bot ? 2.6 : 3.0, lastBq: p.lastBq || 0,
+    ai: { cx: sp[0], cy: sp[1], tx: sp[0], ty: sp[1], p: 1, think: rnd(0.2, 0.6), cool: 0 } };
+}
+function startRound() {
+  const humans = currentHumans().slice(0, 8);
+  const list = humans.map(h => ({ ...h }));
+  const nb = Math.min(G.botN, 8 - list.length);
+  for (let i = 0; i < nb; i++) list.push({ id: 'cpu' + (i + 1), name: 'CPU' + (i + 1), bot: true });
+  const sps = SPAWNS.slice(0, Math.max(list.length, 2)).sort(() => Math.random() - .5);
+  G.grid = genGrid(0.72, spawnClear(SPAWNS));
+  const prev = new Map(G.slots.map(s => [s.id, s]));
+  G.slots = list.map((p, i) => makeSlot(p, i, sps[i], prev.get(p.id)));
+  hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed']);
+  G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
+  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0;
+}
+function startAdv() {
+  const st = G.stage;
+  const density = Math.min(0.5 + st * 0.03, 0.68);
+  G.grid = genGrid(density, spawnClear([[1, 1]]));
+  G.slots = [makeSlot({ id: myId(), name: myName || 'あなた' }, 0, [1, 1], null)];
+  G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
+  const n = Math.min(2 + st, 10), spots = [];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (!isWall(x, y) && x + y >= 8) spots.push([x, y]);
+  for (let i = 0; i < n && spots.length; i++) {
+    const [x, y] = spots.splice((Math.random() * spots.length) | 0, 1)[0];
+    G.grid[y][x] = 0;
+    const nb = DIRS.filter(([dx, dy]) => G.grid[y + dy][x + dx] === 2);
+    if (nb.length) { const [dx, dy] = nb[(Math.random() * nb.length) | 0]; G.grid[y + dy][x + dx] = 0; }
+    G.enemies.push({ cx: x, cy: y, tx: x, ty: y, p: 1, dir: [0, 0], speed: Math.min(1.1 + st * 0.15, 2.6) * rnd(.85, 1.15), dead: 0, ci: (Math.random() * 4) | 0, phase: Math.random() * 6, x: x + .5, z: y + .5 });
+  }
+  hideItems(0.12, ['fire', 'fire', 'bomb', 'bomb', 'speed']);
+  G.round++; G.phase = 'play'; G.cd = 0.8; G.winner = -1;
+}
+
+// ---- CPU ----
+function dangerMap() {
+  const d = new Float32Array(W * H).fill(Infinity);
+  for (const f of G.flames.values()) d[idx(f.x, f.y)] = 0;
+  for (const b of G.bombs) for (const [x, y] of gBlast(b)) d[idx(x, y)] = Math.min(d[idx(x, y)], b.t);
+  return d;
+}
+const gFree = (x, y) => G.grid[y] && G.grid[y][x] === 0 && !gBombAt(x, y);
+function bfs(sx, sy, maxD, passFn) {
+  const dist = new Int16Array(W * H).fill(-1), first = new Int16Array(W * H).fill(-1);
+  const q = [[sx, sy]]; dist[idx(sx, sy)] = 0; const order = [];
+  while (q.length) {
+    const [x, y] = q.shift(); const k = idx(x, y); order.push(k);
+    if (dist[k] >= maxD) continue;
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy, nk = idx(nx, ny);
+      if (dist[nk] >= 0 || !passFn(nx, ny, dist[k] + 1)) continue;
+      dist[nk] = dist[k] + 1; first[nk] = dist[k] === 0 ? nk : first[k]; q.push([nx, ny]);
+    }
+  }
+  return { dist, first, order };
+}
+function botThink(s, i) {
+  const a = s.ai, d = dangerMap(), here = idx(a.cx, a.cy);
+  const stepTime = 1 / s.speed;
+  const safePass = (x, y, n) => gFree(x, y) && d[idx(x, y)] > n * stepTime + 0.35;
+  const goTo = k => { if (k < 0) return false; a.tx = k % W; a.ty = (k / W) | 0; a.p = 0; return true; };
+  // 逃げる
+  if (d[here] < Infinity) {
+    const r = bfs(a.cx, a.cy, 12, safePass);
+    let best = -1, bd = 99;
+    for (const k of r.order) if (d[k] === Infinity && r.dist[k] < bd && k !== here) { bd = r.dist[k]; best = k; }
+    if (best >= 0) return goTo(r.first[best]);
+    const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && d[idx(x, y)] > 0.2);
+    if (n.length) return goTo(idx(...n[(Math.random() * n.length) | 0]));
+    return false;
+  }
+  // 爆弾を置く？
+  const mine = G.bombs.filter(b => b.owner === i).length;
+  if (mine < s.mb && a.cool <= 0) {
+    let want = DIRS.some(([dx, dy]) => G.grid[a.cy + dy][a.cx + dx] === 2) ? 0.55 : 0;
+    for (const o of G.slots) {
+      if (o === s || !o.alive) continue;
+      const ox = Math.floor(o.x), oz = Math.floor(o.z);
+      const md = Math.abs(ox - a.cx) + Math.abs(oz - a.cy);
+      if ((ox === a.cx || oz === a.cy) && md <= s.range) { want = Math.max(want, 0.8); }
+      else if (md <= 2) want = Math.max(want, 0.4);
+    }
+    if (want && Math.random() < want) {
+      const fake = { x: a.cx, y: a.cy, range: s.range, t: 2.6 };
+      G.bombs.push(fake);
+      const cells = new Set(gBlast(fake).map(([x, y]) => idx(x, y)));
+      G.bombs.pop();
+      const r = bfs(a.cx, a.cy, 8, (x, y, n) => gFree(x, y) && d[idx(x, y)] > n * stepTime + 0.35);
+      let best = -1, bd = 99;
+      for (const k of r.order) if (!cells.has(k) && d[k] === Infinity && r.dist[k] < bd && r.dist[k] * stepTime < 2.0) { bd = r.dist[k]; best = k; }
+      if (best >= 0 && gPlaceBomb(i, a.cx, a.cy, s.range)) { a.cool = rnd(0.3, 0.9); return goTo(r.first[best]); }
+    }
+  }
+  // 行き先を決める
+  const r = bfs(a.cx, a.cy, 20, (x, y) => gFree(x, y) && d[idx(x, y)] === Infinity);
+  let best = -1, bs = 1e9;
+  for (const k of r.order) {
+    if (k === here) continue;
+    const x = k % W, y = (k / W) | 0, dist = r.dist[k];
+    let sc = 1e9;
+    if (G.pu.has(k)) sc = dist;
+    else if (DIRS.some(([dx, dy]) => G.grid[y + dy][x + dx] === 2)) sc = dist + 3 + Math.random() * 3;
+    for (const o of G.slots) if (o !== s && o.alive) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + 5 + Math.random() * 4); }
+    if (sc < bs) { bs = sc; best = k; }
+  }
+  if (best >= 0) return goTo(r.first[best]);
+  // うろうろ
+  const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && d[idx(x, y)] === Infinity);
+  if (n.length && Math.random() < 0.5) return goTo(idx(...n[(Math.random() * n.length) | 0]));
+  return false;
+}
+function updateBots(dt) {
+  G.slots.forEach((s, i) => {
+    if (!s.bot || !s.alive) return;
+    const a = s.ai; a.cool -= dt;
+    if (G.cd > 0) return;
+    if (a.p >= 1) {
+      a.cx = a.tx; a.cy = a.ty;
+      const pk = idx(a.cx, a.cy), pu = G.pu.get(pk);
+      if (pu && pu.born <= 0) { applyPu(s, pu.type); G.pu.delete(pk); }
+      a.think -= dt;
+      if (a.think <= 0) { if (!botThink(s, i)) a.think = rnd(0.1, 0.3); else a.think = rnd(0.02, 0.12); }
+    } else {
+      if (gBombAt(a.tx, a.ty) || G.flames.has(idx(a.tx, a.ty))) { [a.cx, a.tx] = [a.tx, a.cx]; [a.cy, a.ty] = [a.ty, a.cy]; a.p = 1 - a.p; }
+      a.p = Math.min(1, a.p + s.speed * dt);
+    }
+    const nx = a.cx + (a.tx - a.cx) * a.p + .5, nz = a.cy + (a.ty - a.cy) * a.p + .5;
+    const mx = nx - s.x, mz = nz - s.z;
+    if (Math.abs(mx) + Math.abs(mz) > 0.001) s.yaw = Math.atan2(-mx, -mz);
+    s.x = nx; s.z = nz;
+    if (G.flames.has(idx(Math.floor(s.x), Math.floor(s.z)))) s.alive = false;
+  });
+}
+function applyPu(s, type) {
+  if (type === 'fire') s.range = Math.min(s.range + 1, 8);
+  if (type === 'bomb') s.mb = Math.min(s.mb + 1, 6);
+  if (type === 'speed') s.speed = Math.min(s.speed + 0.45, 5.2);
+}
+// ---- ふわふわ（冒険の敵） ----
+function updateEnemies(dt, t) {
+  const pcx = Math.floor(me.x), pcy = Math.floor(me.z);
+  const free = (x, y) => gFree(x, y) && !G.flames.has(idx(x, y));
+  for (const e of G.enemies) {
+    if (e.dead) { e.dead = Math.max(0.0001, e.dead - dt); continue; }
+    if (e.p >= 1) {
+      e.cx = e.tx; e.cy = e.ty; e.p = 0;
+      const opts = DIRS.filter(([dx, dy]) => free(e.cx + dx, e.cy + dy));
+      if (!opts.length) e.p = 1;
+      else {
+        let d; const keep = opts.find(o => o[0] === e.dir[0] && o[1] === e.dir[1]);
+        if (G.stage >= 3 && Math.random() < Math.min(0.15 * (G.stage - 2), 0.5)) {
+          opts.sort((a, b) => (Math.abs(e.cx + a[0] - pcx) + Math.abs(e.cy + a[1] - pcy)) - (Math.abs(e.cx + b[0] - pcx) + Math.abs(e.cy + b[1] - pcy))); d = opts[0];
+        } else if (keep && Math.random() < 0.7) d = keep; else d = opts[(Math.random() * opts.length) | 0];
+        e.dir = d; e.tx = e.cx + d[0]; e.ty = e.cy + d[1];
+      }
+    } else {
+      if (gBombAt(e.tx, e.ty)) { [e.cx, e.tx] = [e.tx, e.cx]; [e.cy, e.ty] = [e.ty, e.cy]; e.p = 1 - e.p; e.dir = [-e.dir[0], -e.dir[1]]; }
+      e.p = Math.min(1, e.p + e.speed * dt);
+    }
+    e.x = e.cx + (e.tx - e.cx) * e.p + .5; e.z = e.cy + (e.ty - e.cy) * e.p + .5;
+    if (G.flames.has(idx(Math.floor(e.x), Math.floor(e.z)))) {
+      e.dead = 0.35; G.score += 100; tone(660, 0.18, 'triangle', 0.12, 500);
+    }
+  }
+  if (G.phase === 'play' && G.enemies.length && G.enemies.every(e => e.dead)) {
+    G.phase = 'end'; G.endT = 2.6; tone(523, 0.15); setTimeout(() => tone(784, 0.3), 150);
+  }
+}
+
+// ---- ホストの毎フレーム ----
+function tickSim(dt, t) {
+  if (G.phase === 'lobby') return;
+  if (G.cd > 0) G.cd = Math.max(0, G.cd - dt);
+  for (const b of [...G.bombs]) { b.t -= dt; if (b.t <= 0) gExplode(b); }
+  for (const [k, f] of G.flames) { f.t -= dt; if (f.t <= 0) G.flames.delete(k); }
+  for (const [k, p] of G.pu) { if (p.born > 0) p.born -= dt; else if (G.flames.has(k)) G.pu.delete(k); }
+  // 人間の状態をとりこむ
+  G.slots.forEach((s, i) => {
+    if (s.bot) return;
+    if (s.id === myId()) {
+      s.alive = me.alive && me.round === G.round; s.x = me.x; s.z = me.z; s.yaw = me.yaw; s.mb = me.mb; s.range = me.range;
+      return;
+    }
+    if (G.kick.includes(s.id)) { s.alive = false; return; }
+    const p = peerPresence(s.id);
+    if (!p) { s.alive = false; return; }
+    s.alive = p.a === 1 && p.rd === G.round;
+    if (typeof p.x === 'number' && typeof p.z === 'number') { s.x = p.x; s.z = p.z; }
+    s.mb = Math.max(1, Math.min(6, p.mb | 0));
+    if (Array.isArray(p.bq)) for (const q of p.bq) {
+      if (!Array.isArray(q) || q.length < 5) continue;
+      const [id, x, y, r, rd] = q;
+      if (typeof id !== 'number' || id <= s.lastBq) continue;
+      s.lastBq = id;
+      if (rd === G.round) gPlaceBomb(i, x | 0, y | 0, r | 0);
+    }
+    if (Array.isArray(p.got)) for (const g of p.got) if (Array.isArray(g) && g[1] === G.round) G.pu.delete(g[0] | 0);
+  });
+  if (G.mode === 'battle') {
+    updateBots(dt);
+    if (G.phase === 'play' && G.cd <= 0) {
+      const alive = G.slots.filter(s => s.alive);
+      if (alive.length <= 1) {
+        G.endWait += dt;
+        if (G.endWait > 0.8) {
+          G.phase = 'end'; G.endT = 3.2;
+          G.winner = alive.length ? G.slots.indexOf(alive[0]) : -1;
+          if (G.winner >= 0) G.slots[G.winner].wins++;
+        }
+      } else G.endWait = 0;
+    } else if (G.phase === 'end') {
+      G.endT -= dt; if (G.endT <= 0) G.phase = 'lobby';
+    }
+  } else {
+    updateEnemies(dt, t);
+    if (G.phase === 'end') { G.endT -= dt; if (G.endT <= 0) { G.stage++; G.score += 500; startAdv(); } }
+  }
+}
+
+// ---- 盤面を共通の形にする（描画はこれだけ見る） ----
+function snapshot() {
+  let g = '', f = '', p = '';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = idx(x, y);
+    g += G.grid.length ? G.grid[y][x] : (isWall(x, y) ? 1 : 0);
+    const fl = G.flames.get(k); f += fl ? Math.max(1, Math.min(6, Math.ceil(fl.t * 10))) : '0';
+    const pu = G.pu.get(k); p += pu ? TCH[pu.type] : '0';
+  }
+  return {
+    mode: G.mode, phase: G.phase, round: G.round, cd: G.cd, botN: G.botN, g, f, p,
+    bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t })),
+    slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy })),
+    winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20),
+  };
+}
+function encode(w) {
+  return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
+    b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10)]),
+    s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy]),
+    wn: w.winner, kb: w.kick };
+}
+function decode(o) {
+  if (!o || typeof o !== 'object') return null;
+  const okStr = s => typeof s === 'string' && s.length === W * H;
+  if (!okStr(o.g) || !okStr(o.f) || !okStr(o.p) || !Array.isArray(o.b) || !Array.isArray(o.s)) return null;
+  const ph = ['lobby', 'play', 'end'].includes(o.ph) ? o.ph : 'lobby';
+  return {
+    mode: 'battle', phase: ph, round: o.rd | 0, cd: +o.cd || 0, botN: Math.max(0, Math.min(7, o.bn | 0)),
+    g: o.g.replace(/[^012]/g, '0'), f: o.f.replace(/[^0-6]/g, '0'), p: o.p.replace(/[^0fbs]/g, '0'),
+    bombs: o.b.filter(Array.isArray).slice(0, 60).map(a => ({ id: a[0] | 0, x: a[1] | 0, y: a[2] | 0, range: Math.min(8, a[3] | 0), owner: a[4] | 0, t: (+a[5] || 0) / 10 })),
+    slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0 })),
+    winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
+    kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
+  };
+}
+function gFromWorld(w) {
+  const g = newG('battle');
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice();
+  g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
+  g.bombs = w.bombs.map(b => ({ ...b })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
+  for (let k = 0; k < W * H; k++) {
+    if (w.f[k] !== '0') g.flames.set(k, { x: k % W, y: (k / W) | 0, t: +w.f[k] / 10 });
+    if (w.p[k] !== '0') g.pu.set(k, { type: CHT[w.p[k]], born: 0 });
+  }
+  g.slots = w.slots.map((s, i) => {
+    const sl = makeSlot({ id: s.id, name: s.name, bot: s.bot }, i, [s.sx, s.sy], { wins: s.wins });
+    sl.alive = s.alive; sl.x = s.x; sl.z = s.z; sl.yaw = s.yaw;
+    if (s.bot) { const cx = Math.floor(s.x), cy = Math.floor(s.z); Object.assign(sl.ai, { cx, cy, tx: cx, ty: cy, p: 1 }); }
+    const p = peerPresence(s.id); if (p && Array.isArray(p.bq)) sl.lastBq = Math.max(0, ...p.bq.map(q => Array.isArray(q) ? q[0] | 0 : 0));
+    return sl;
+  });
+  if (g.phase === 'end') g.endT = 2;
+  return g;
+}
+
+// =====================================================================
+// NET（room の presence だけで同期する）
+// =====================================================================
+let roomApi = null, nr = null, myPeer = 'me', hosting = true, R = null, noHostT = 0, sendT = 0, netState = 'off', netKind = 'claude';
+
+// ---- Claude の外（ふつうのWebページ）では PeerJS で同じ形の部屋を作る ----
+// 部屋ごとに「まとめ役」を1人決め、全員の presence をまとめ役が配り直す（星形）。
+class P2PRoom {
+  constructor(name) {
+    this.name = name; this.hubId = 'dokanmeiro-v' + VER + '-' + name;
+    this.me = 'p' + Math.random().toString(36).slice(2, 10);
+    this.myPres = {}; this.state = new Map(); this.conns = new Map();
+    this.peer = null; this.hubConn = null; this.isHub = false; this.closed = false; this.dirty = true;
+    this.snap = null; this.timer = setInterval(() => this.flush(), 50);
+    this.start();
+  }
+  start() {
+    if (this.closed) return;
+    this.cleanupPeer(); this.isHub = false;
+    const hp = new Peer(this.hubId);
+    this.peer = hp;
+    hp.on('open', () => {
+      if (this.peer !== hp) return;
+      this.isHub = true; this.state = new Map(); this.snap = null;
+      hp.on('connection', c => {
+        // 荒らし対策：同じ部屋は10接続まで・送りすぎと大きすぎるデータは捨てる
+        if (this.conns.size >= 10) { setTimeout(() => { try { c.close(); } catch (e) {} }, 300); return; }
+        let win = 0, cnt = 0;
+        c.on('data', d => {
+          if (!d || typeof d !== 'object') return;
+          const now = Date.now(); if (now - win > 1000) { win = now; cnt = 0; } if (++cnt > 60) return;
+          if (d.t === 'p' && typeof d.id === 'string' && d.id.length < 40 && d.p && typeof d.p === 'object') {
+            let size = 0; try { size = JSON.stringify(d.p).length; } catch (e) { return; }
+            if (size > 6000) return;
+            if (c.peerLabel && c.peerLabel !== d.id) return;
+            c.peerLabel = d.id; this.state.set(d.id, { presence: d.p, updatedAt: Date.now() }); this.dirty = true; this.snap = null;
+          }
+        });
+        c.on('open', () => { this.conns.set(c.connectionId, c); this.dirty = true; });
+        const gone = () => { this.conns.delete(c.connectionId); if (c.peerLabel) this.state.delete(c.peerLabel); this.dirty = true; this.snap = null; };
+        c.on('close', gone); c.on('error', gone);
+      });
+    });
+    hp.on('error', err => {
+      if (this.peer !== hp) return;
+      if (err && err.type === 'unavailable-id') this.startClient();
+      else this.retry();
+    });
+    hp.on('disconnected', () => { if (this.peer === hp && this.isHub) { try { hp.reconnect(); } catch (e) { this.retry(); } } });
+  }
+  startClient() {
+    this.cleanupPeer();
+    const cp = new Peer(); this.peer = cp;
+    cp.on('open', () => {
+      if (this.peer !== cp) return;
+      const c = cp.connect(this.hubId, { reliable: true }); this.hubConn = c;
+      c.on('open', () => { this.dirty = true; });
+      c.on('data', d => {
+        if (!d || d.t !== 'all' || !Array.isArray(d.list)) return;
+        const m = new Map();
+        for (const it of d.list) if (Array.isArray(it) && typeof it[0] === 'string' && it[1] && typeof it[1] === 'object' && it[0] !== this.me) {
+          const old = this.state.get(it[0]);
+          m.set(it[0], { presence: it[1], updatedAt: old ? old.updatedAt : Date.now() });
+        }
+        this.state = m; this.snap = null;
+      });
+      const gone = () => { if (this.hubConn === c) { this.hubConn = null; this.retry(); } };
+      c.on('close', gone); c.on('error', gone);
+    });
+    cp.on('error', () => { if (this.peer === cp) this.retry(); });
+  }
+  retry() { if (this.closed) return; clearTimeout(this.rt); this.rt = setTimeout(() => this.start(), 400 + Math.random() * 1200); }
+  cleanupPeer() { try { this.hubConn && this.hubConn.close(); } catch (e) {} this.hubConn = null; for (const c of this.conns.values()) { try { c.close(); } catch (e) {} } this.conns.clear(); try { this.peer && this.peer.destroy(); } catch (e) {} this.peer = null; }
+  flush() {
+    if (!this.dirty) return; this.dirty = false;
+    if (this.isHub) {
+      const list = [[this.me, this.myPres]]; for (const [id, s] of this.state) list.push([id, s.presence]);
+      for (const c of this.conns.values()) { try { if (c.open) c.send({ t: 'all', list }); } catch (e) {} }
+    } else if (this.hubConn && this.hubConn.open) {
+      try { this.hubConn.send({ t: 'p', id: this.me, p: this.myPres }); } catch (e) {}
+    } else this.dirty = true;
+  }
+  presence(patch) {
+    for (const k in patch) { if (patch[k] === null) delete this.myPres[k]; else this.myPres[k] = patch[k]; }
+    this.dirty = true; this.snap = null; return Promise.resolve();
+  }
+  connected() { return this.isHub || !!(this.hubConn && this.hubConn.open); }
+  peers() {
+    if (this.snap) return this.snap;
+    const list = [{ peer: this.me, presence: this.myPres, sameTab: true, isMe: true, kind: 'viewer', by: null, guest: false, updatedAt: Date.now() }];
+    for (const [id, s] of this.state) if (id !== this.me) list.push({ peer: id, presence: s.presence, sameTab: false, isMe: false, kind: 'viewer', by: null, guest: false, updatedAt: s.updatedAt });
+    this.snap = list; return list;
+  }
+  leave() { this.closed = true; clearInterval(this.timer); clearTimeout(this.rt); this.cleanupPeer(); return Promise.resolve(); }
+}
+const roomReady = (async () => {
+  try { if (window.claude && window.claude.use) roomApi = await window.claude.use('room'); } catch (e) { roomApi = null; }
+  if (!roomApi && typeof window.Peer === 'function' && !window.claude) { netKind = 'p2p'; roomApi = { join: async n => new P2PRoom(n) }; }
+  return roomApi;
+})();
+const myId = () => myPeer;
+function peersList() { try { return nr ? nr.peers() : []; } catch (e) { return []; } }
+function others() { return peersList().filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.v === VER); }
+function peerPresence(id) { const p = peersList().find(q => q.peer === id); return p && p.presence && p.presence.v === VER ? p.presence : null; }
+function currentHumans() {
+  const list = [{ id: myId(), name: myName || 'あなた' }];
+  const kicked = hosting ? (G && G.kick || []) : (R && R.kick || []);
+  for (const p of others()) if (!kicked.includes(p.peer)) list.push({ id: p.peer, name: clean(p.presence.n) || '名なし' });
+  return list.sort((a, b) => a.id < b.id ? -1 : 1);
+}
+// 合言葉はそのまま送らず、ハッシュにして部屋の目印にする（合言葉を知らないと同じ部屋を見つけられない）
+async function roomKey(word) {
+  const s = 'dokan-meiro:' + word;
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) {
+    let h1 = 0x811c9dc5, h2 = 0x1234567;
+    for (const ch of s) { const c = ch.codePointAt(0); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; }
+    return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+}
+async function joinRoom(word) {
+  word = String(word || '').trim().slice(0, 24);
+  if (!word) { word = 'dokan' + String(Math.floor(1000 + Math.random() * 9000)); }
+  $('roomIn').value = word;
+  await roomReady;
+  if (nr && nr !== roomApi && nr.leave) { try { await nr.leave(); } catch (e) {} }
+  nr = null;
+  if (!roomApi) { netState = 'off'; hosting = true; myPeer = 'me'; return; }
+  netState = 'joining';
+  const key = await roomKey(word);
+  try { nr = await roomApi.join('dokan-' + key); netState = 'on'; }
+  catch (e) { nr = roomApi; netState = 'lobby'; }
+  hosting = false; R = null; noHostT = 0;
+  const mine = nr.peers().find(p => p.sameTab); if (mine) myPeer = mine.peer;
+}
+function leaveRoom() {
+  if (nr && nr !== roomApi && nr.leave) nr.leave().catch(() => {});
+  else if (nr) nr.presence({ v: null, w: null }).catch(() => {});
+  nr = null; hosting = true; myPeer = 'me'; netState = 'off';
+}
+function netTick(dt) {
+  if (!nr) return;
+  const mine = peersList().find(p => p.sameTab); if (mine) myPeer = mine.peer;
+  const os = others(), hosts = os.filter(p => p.presence.w);
+  const better = (a, b) => (a.presence.w.rd | 0) > (b.presence.w.rd | 0) || ((a.presence.w.rd | 0) === (b.presence.w.rd | 0) && a.peer < b.peer);
+  if (hosting) {
+    for (const h of hosts) if ((h.presence.w.rd | 0) > G.round || ((h.presence.w.rd | 0) === G.round && h.peer < myPeer)) { hosting = false; noHostT = 0; break; }
+  } else {
+    let h = null; for (const c of hosts) if (!h || better(c, h)) h = c;
+    if (h) { const w = decode(h.presence.w); if (w) R = w; noHostT = 0; }
+    else {
+      noHostT += dt;
+      if (noHostT > 1.6 && os.every(p => myPeer < p.peer || p.presence.w)) {
+        hosting = true; G = R ? gFromWorld(R) : newG('battle');
+      }
+    }
+  }
+  sendT -= dt;
+  if (sendT <= 0) {
+    sendT = 1 / 15;
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, w: hosting ? encode(snapshot()) : null };
+    nr.presence(pres).catch(() => {});
+  }
+}
+
+// =====================================================================
+// 自分（ローカル）
+// =====================================================================
+let myName = '';
+try { myName = clean(localStorage.getItem('dokan-name') || ''); } catch (e) {}
+$('nameIn').value = myName;
+$('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
+
+const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 2, speed: 3.0, bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
+let app = 'title'; // title | adv | battle
+let paused = false, everLocked = false, shake = 0, world = null;
+
+function mySlotIdx() { return world ? world.slots.findIndex(s => s.id === myId()) : -1; }
+function wCell(x, y) { if (x < 0 || y < 0 || x >= W || y >= H) return '1'; return world.g[idx(x, y)]; }
+const wBombAt = (x, y) => world.bombs.find(b => b.x === x && b.y === y);
+function solidAt(cx, cy) {
+  const c = wCell(cx, cy); if (c !== '0') return true;
+  if ((wBombAt(cx, cy) || me.pending.some(p => p.x === cx && p.y === cy)) && !me.ghost.has(idx(cx, cy))) return true;
+  return false;
+}
+const RAD = 0.27;
+const corners = (px, pz) => [[px - RAD, pz - RAD], [px + RAD, pz - RAD], [px - RAD, pz + RAD], [px + RAD, pz + RAD]];
+const hits = (px, pz) => corners(px, pz).some(([a, b]) => solidAt(Math.floor(a), Math.floor(b)));
+function wBlast(b) {
+  const out = [[b.x, b.y]];
+  for (const [dx, dy] of DIRS) for (let i = 1; i <= b.range; i++) {
+    const x = b.x + dx * i, y = b.y + dy * i, c = wCell(x, y);
+    if (c === '1') break; out.push([x, y]); if (c === '2' || world.bombs.some(o => o !== b && o.x === x && o.y === y)) break;
+  }
+  return out;
+}
+
+function placeBomb() {
+  if (!world || world.phase !== 'play' || world.cd > 0 || !me.alive || paused) return;
+  const x = Math.floor(me.x), y = Math.floor(me.z), si = mySlotIdx();
+  if (si < 0 || wCell(x, y) !== '0' || wBombAt(x, y) || me.pending.some(p => p.x === x && p.y === y)) return;
+  const mine = world.bombs.filter(b => b.owner === si).length + me.pending.length;
+  if (mine >= me.mb) return;
+  if (hosting) { G.slots[si].mb = me.mb; if (!gPlaceBomb(si, x, y, me.range)) return; }
+  else { me.bq.push([++me.bqSeq, x, y, me.range, me.round]); if (me.bq.length > 6) me.bq.shift(); me.pending.push({ x, y, t: 0.9 }); }
+  me.ghost.add(idx(x, y));
+  tone(220, 0.08, 'square', 0.08, -80);
+}
+function die() {
+  if (!me.alive) return;
+  me.alive = false; me.dieT = 1.6;
+  tone(440, 0.7, 'sawtooth', 0.12, -380); $('flash').style.opacity = 0.6;
+  showMsg('やられた！', 1400);
+}
+let msgTO = 0;
+function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
+
+function onNewRound() {
+  me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0;
+  const s = world.slots.find(s => s.id === myId());
+  if (app === 'battle') { me.mb = 1; me.range = 2; me.speed = 3.0; }
+  if (s) {
+    me.alive = true; me.x = s.sx + .5; me.z = s.sy + .5;
+    me.yaw = Math.atan2(-(W / 2 - me.x), -(H / 2 - me.z)); me.pitch = -0.05;
+  } else me.alive = false;
+}
+
+function updateMe(dt) {
+  const canMove = me.alive && world.phase !== 'lobby' && world.cd <= 0 && !paused;
+  if (keys.ArrowLeft || keys.KeyQ) me.yaw += 2.6 * dt;
+  if (keys.ArrowRight || keys.KeyE) me.yaw -= 2.6 * dt;
+  if (canMove) {
+    let f = 0, s = 0;
+    if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
+    if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
+    if (joy.id !== null) { f -= joy.vy; s += joy.vx; }
+    const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
+    const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
+    move((-sin * f + cos * s) * me.speed * dt, (-cos * f - sin * s) * me.speed * dt, dt);
+    if (len > 0.1) me.bob += dt * me.speed * 3.2;
+  }
+  for (const k of [...me.ghost]) if (!corners(me.x, me.z).some(([a, c]) => idx(Math.floor(a), Math.floor(c)) === k)) me.ghost.delete(k);
+  me.pending = me.pending.filter(p => (p.t -= dt) > 0 && !wBombAt(p.x, p.y));
+  if (!me.alive) return;
+  const ck = idx(Math.floor(me.x), Math.floor(me.z));
+  // アイテム
+  const pc = world.p[ck];
+  if (pc !== '0' && !me.gotSet.has(ck)) {
+    const type = CHT[pc]; me.gotSet.add(ck);
+    if (type === 'fire') me.range = Math.min(me.range + 1, 8);
+    if (type === 'bomb') me.mb = Math.min(me.mb + 1, 6);
+    if (type === 'speed') me.speed = Math.min(me.speed + 0.45, 5.2);
+    if (hosting) { G.pu.delete(ck); G.score += 50; } else { me.got.push([ck, me.round]); if (me.got.length > 8) me.got.shift(); }
+    tone(880, 0.1, 'square', 0.1, 400);
+    showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: 'スピードアップ' }[type], 900);
+  }
+  if (world.f[ck] !== '0' && world.phase !== 'lobby') die();
+  if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
+}
+function move(dx, dz, dt) {
+  const assist = me.speed * dt;
+  if (dx) {
+    if (!hits(me.x + dx, me.z)) me.x += dx;
+    else {
+      const cz = Math.floor(me.z) + .5, nx = Math.floor(me.x + Math.sign(dx) * 0.6);
+      if (!solidAt(nx, Math.floor(me.z)) && Math.abs(cz - me.z) > 0.01) { const nz = me.z + Math.sign(cz - me.z) * Math.min(assist, Math.abs(cz - me.z)); if (!hits(me.x, nz)) me.z = nz; }
+    }
+  }
+  if (dz) {
+    if (!hits(me.x, me.z + dz)) me.z += dz;
+    else {
+      const cx = Math.floor(me.x) + .5, nz = Math.floor(me.z + Math.sign(dz) * 0.6);
+      if (!solidAt(Math.floor(me.x), nz) && Math.abs(cx - me.x) > 0.01) { const nx = me.x + Math.sign(cx - me.x) * Math.min(assist, Math.abs(cx - me.x)); if (!hits(nx, me.z)) me.x = nx; }
+    }
+  }
+}
+
+// =====================================================================
+// VIEW（world を3Dに映す）
+// =====================================================================
+const view = { g: '', crates: new Array(W * H).fill(null), bombs: new Map(), flames: new Map(), pu: new Map(), avatars: new Map(), enemies: [] };
+function makeAvatar() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const body = new THREE.Mesh(bodyGeo, mat); body.position.y = 0.24; g.add(body);
+  const head = new THREE.Mesh(headGeo, mat); head.position.y = 0.62; g.add(head);
+  const visor = new THREE.Mesh(visorGeo, visorMat); visor.position.set(0, 0.64, -0.16); g.add(visor);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const st = new THREE.CanvasTexture(cv);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false }));
+  label.scale.set(1.1, 0.275, 1); label.position.y = 1.02; g.add(label);
+  g.userData = { mat, cv, st, name: null, color: null, tx: 0, tz: 0, ty: 0, init: false };
+  scene.add(g); return g;
+}
+function setAvatarLook(a, name, color) {
+  const u = a.userData;
+  if (u.color !== color) { u.mat.color.set(color); u.color = color; u.name = null; }
+  if (u.name !== name) {
+    const c = u.cv.getContext('2d'); c.clearRect(0, 0, 256, 64);
+    c.font = 'bold 30px "M PLUS 1p","Hiragino Sans","Yu Gothic",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(name, 128, 32); c.fillStyle = color; c.fillText(name, 128, 32);
+    u.st.needsUpdate = true; u.name = name;
+  }
+}
+function syncView(dt, t) {
+  // 木箱
+  if (world.g !== view.g) {
+    for (let k = 0; k < W * H; k++) {
+      const want = world.g[k] === '2', m = view.crates[k];
+      if (want && !m) { const c = new THREE.Mesh(boxGeo, crateMat); c.scale.set(.94, .94, .94); c.position.set(k % W + .5, .47, ((k / W) | 0) + .5); scene.add(c); view.crates[k] = c; }
+      else if (!want && m) { scene.remove(m); view.crates[k] = null; }
+    }
+    view.g = world.g;
+  }
+  // 爆弾
+  const seen = new Set();
+  for (const b of world.bombs) {
+    seen.add(b.id);
+    let v = view.bombs.get(b.id);
+    if (!v) {
+      const m = new THREE.Group(); const body = new THREE.Mesh(bombGeo, bombMat); m.add(body);
+      const fuse = new THREE.Mesh(fuseGeo, new THREE.MeshBasicMaterial({ color: 0xffd040 })); fuse.position.y = 0.33; m.add(fuse);
+      m.position.set(b.x + .5, .3, b.y + .5); scene.add(m); v = { m, body, fuse, x: b.x, y: b.y }; view.bombs.set(b.id, v);
+    }
+    const pulse = 1 + Math.sin(t * (b.t < 0.8 ? 30 : 10)) * 0.07; v.body.scale.set(pulse, pulse, pulse);
+    v.fuse.material.color.setHex(Math.sin(t * 20) > 0 ? 0xffd040 : 0xff5020);
+  }
+  for (const [id, v] of view.bombs) if (!seen.has(id)) {
+    scene.remove(v.m); view.bombs.delete(id);
+    const dist = Math.hypot(me.x - v.x - .5, me.z - v.y - .5); boomSound(dist);
+    if (dist < 3 && me.alive) shake = Math.max(shake, 0.25 * (1 - dist / 3) + 0.05);
+    const l = boomLights.find(l => l.userData.t <= 0) || boomLights[0]; l.position.set(v.x + .5, .8, v.y + .5); l.userData.t = 0.45;
+  }
+  // 炎
+  for (let k = 0; k < W * H; k++) {
+    const c = world.f[k], m = view.flames.get(k);
+    if (c !== '0') {
+      let g = m;
+      if (!g) { g = new THREE.Group(); g.add(new THREE.Mesh(flameGeo, flameMat)); const core = new THREE.Mesh(flameGeo, flameCoreMat); core.scale.set(.5, .5, .5); g.add(core); g.position.set(k % W + .5, .46, ((k / W) | 0) + .5); scene.add(g); view.flames.set(k, g); }
+      const s = Math.max(0.08, +c / 6); g.scale.set(0.7 + s * 0.3, s, 0.7 + s * 0.3); g.children[0].rotation.y += dt * 4;
+    } else if (m) { scene.remove(m); view.flames.delete(k); }
+  }
+  flameMat.opacity = 0.65 + Math.random() * 0.25;
+  for (const l of boomLights) { if (l.userData.t > 0) { l.userData.t -= dt; l.intensity = Math.max(0, l.userData.t / 0.45) * 3; } else l.intensity = 0; }
+  // アイテム
+  for (let k = 0; k < W * H; k++) {
+    const c = world.p[k], m = view.pu.get(k);
+    const show = c !== '0' && !(me.gotSet.has(k) && world.round === me.round);
+    if (show && (!m || m.userData.c !== c)) {
+      if (m) scene.remove(m);
+      const pm = new THREE.Mesh(puGeo, PUMAT[CHT[c]]); pm.position.set(k % W + .5, .35, ((k / W) | 0) + .5); pm.userData.c = c; scene.add(pm); view.pu.set(k, pm);
+    } else if (!show && m) { scene.remove(m); view.pu.delete(k); }
+  }
+  for (const m of view.pu.values()) { m.rotation.y += dt * 2; m.position.y = .35 + Math.sin(t * 3) * 0.06; }
+  // ほかのプレイヤー
+  const live = new Set();
+  world.slots.forEach((s, i) => {
+    if (s.id === myId() && app !== 'title') return;
+    let x = s.x, z = s.z, yaw = s.yaw, alive = s.alive;
+    if (!s.bot) { const p = peerPresence(s.id); if (p && typeof p.x === 'number') { x = p.x; z = p.z; yaw = +p.yw || 0; alive = alive && p.a === 1 && p.rd === world.round; } }
+    if (!alive || world.phase === 'lobby') return;
+    live.add(s.id);
+    let a = view.avatars.get(s.id); if (!a) { a = makeAvatar(); view.avatars.set(s.id, a); }
+    a.visible = true;
+    setAvatarLook(a, s.name, COLORS[i % 8]);
+    const u = a.userData;
+    if (!u.init) { a.position.set(x, 0, z); u.init = true; }
+    const lf = Math.min(1, dt * 14);
+    a.position.x += (x - a.position.x) * lf; a.position.z += (z - a.position.z) * lf;
+    let dy = yaw - a.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.rotation.y += dy * lf;
+    a.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.03;
+  });
+  for (const [id, a] of view.avatars) if (!live.has(id)) { a.visible = false; a.userData.init = false; }
+  // ふわふわ
+  while (view.enemies.length < world.en.length) {
+    const g = new THREE.Group(); const col = [0xb06cff, 0xff6fae, 0x4fd2ff, 0x9cff5a][view.enemies.length % 4];
+    const body = new THREE.Mesh(blobGeo, new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.25 })); body.scale.set(1, .85, 1); g.add(body);
+    [-0.12, 0.12].forEach(ox => { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(ox, .06, .28); g.add(e); const p = new THREE.Mesh(pupilGeo, pupilMat); p.position.set(ox, .06, .345); g.add(p); });
+    g.userData.body = body; scene.add(g); view.enemies.push(g);
+  }
+  view.enemies.forEach((g, i) => {
+    const e = world.en[i];
+    if (!e || (e.dead && e.dead <= 0.001)) { g.visible = false; return; }
+    g.visible = true;
+    g.position.set(e.x, .36 + Math.abs(Math.sin(t * 5 + e.phase)) * 0.12, e.z);
+    const b = g.userData.body;
+    if (e.dead) { const s = e.dead / 0.35; g.scale.set(2 - s, s, 2 - s); } else { g.scale.set(1, 1, 1); b.scale.set(1 + Math.sin(t * 10 + e.phase) * .05, .85 - Math.sin(t * 10 + e.phase) * .05, 1); }
+    g.rotation.y = Math.atan2(me.x - e.x, me.z - e.z);
+  });
+}
+function clearView() {
+  for (const v of view.bombs.values()) scene.remove(v.m); view.bombs.clear();
+  for (const m of view.flames.values()) scene.remove(m); view.flames.clear();
+  for (const m of view.pu.values()) scene.remove(m); view.pu.clear();
+  for (const g of view.enemies) scene.remove(g); view.enemies = [];
+  for (const a of view.avatars.values()) a.visible = false;
+}
+
+// =====================================================================
+// HUD・ロビー
+// =====================================================================
+const meLabel = () => myName ? myName + '（あなた）' : 'あなた';
+function chip(label, val) { return `<div class="chip">${label} <b>${val}</b></div>`; }
+let hudT = 0, lastPhase = '', lastRound = -1;
+function updateHud() {
+  if (!world) return;
+  const si = mySlotIdx(), mine = si >= 0 ? world.bombs.filter(b => b.owner === si).length + me.pending.length : 0;
+  const bombsTxt = Math.max(0, me.mb - mine) + '/' + me.mb;
+  const spd = (me.speed / 3).toFixed(1);
+  if (app === 'adv') {
+    $('stats').innerHTML = chip('ステージ', G.stage) + chip('残機', G.lives) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('点', G.score);
+    $('board').hidden = true;
+  } else if (app === 'battle') {
+    $('stats').innerHTML = chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd);
+    const b = $('board'); b.hidden = world.phase === 'lobby' || !world.slots.length; b.textContent = '';
+    world.slots.forEach((s, i) => {
+      const p = s.bot ? null : peerPresence(s.id);
+      const alive = s.id === myId() ? me.alive : s.alive && (s.bot || (p && p.a === 1 && p.rd === world.round));
+      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = COLORS[i % 8];
+      const nm = document.createElement('span'); nm.className = 'nm' + (alive ? '' : ' out'); nm.textContent = s.id === myId() ? meLabel() : s.name;
+      const w = document.createElement('span'); w.className = 'w'; w.textContent = '★' + s.wins;
+      b.append(dot, nm, w);
+    });
+  } else { $('stats').innerHTML = ''; $('board').hidden = true; }
+}
+function renderLobby() {
+  const ov = $('lobbyOv'); if (ov.hidden) return;
+  const humans = currentHumans();
+  const botN = hosting ? G.botN : (R ? R.botN : 3);
+  const nb = Math.min(botN, 8 - Math.min(8, humans.length));
+  const hostId = hosting ? myId() : (others().find(p => p.presence.w) || {}).peer;
+  const st = $('netStatus');
+  if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
+  else if (netState === 'joining') st.textContent = '部屋に入っています…';
+  else if (netKind === 'p2p' && nr && !nr.connected()) st.textContent = `合言葉「${$('roomIn').value}」の部屋につないでいます…`;
+  else st.textContent = `合言葉「${$('roomIn').value}」の部屋にいます（${humans.length}人）。このページのURLと合言葉を送った人だけが入れます。`;
+  const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
+  const pl = $('plist');
+  const sig = JSON.stringify([humans.map(h => [h.id, h.name]), nb, hostId, hosting, [...wins]]);
+  if (pl.dataset.sig === sig) return renderLobbyRest(humans, nb, botN, hostId);
+  pl.dataset.sig = sig; pl.textContent = '';
+  const addRow = (color, name, tag, w, kickId) => {
+    const d = document.createElement('span'); d.className = 'dot'; d.style.background = color;
+    const n = document.createElement('span'); n.textContent = name;
+    const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = tag;
+    const ww = document.createElement('span'); ww.className = 'w'; ww.textContent = w == null ? '' : '★' + w;
+    const k = document.createElement('span');
+    if (kickId) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'kick'; b.textContent = '外す';
+      b.setAttribute('aria-label', name + 'を部屋から外す');
+      b.addEventListener('click', () => { if (hosting && !G.kick.includes(kickId)) { G.kick.push(kickId); pl.dataset.sig = ''; renderLobby(); } });
+      k.append(b);
+    }
+    pl.append(d, n, tg, ww, k);
+  };
+  humans.slice(0, 8).forEach((h, i) => addRow(COLORS[i % 8], h.id === myId() ? meLabel() : h.name, h.id === hostId ? 'ホスト' : '', wins.get(h.id), hosting && h.id !== myId() ? h.id : null));
+  for (let i = 0; i < nb; i++) addRow(COLORS[(humans.length + i) % 8], 'CPU' + (i + 1), 'CPU', wins.get('cpu' + (i + 1)));
+  if (humans.length > 8) { const n = document.createElement('span'); n.style.gridColumn = '1 / -1'; n.className = 'tag'; n.textContent = `9人目からは見学になります（${humans.length - 8}人）`; pl.append(n); }
+  renderLobbyRest(humans, nb, botN, hostId);
+}
+function renderLobbyRest(humans, nb, botN, hostId) {
+  $('botN').textContent = botN;
+  $('hostCtl').hidden = !hosting;
+  $('roundBtn').hidden = !hosting;
+  $('roundBtn').disabled = Math.min(8, humans.length) + nb < 2;
+  $('roundBtn').textContent = world && world.round > 0 ? '次のラウンド' : 'はじめる';
+  const wm = $('waitMsg');
+  if (!hosting) {
+    wm.hidden = false;
+    const hp = hostId ? peerPresence(hostId) : null;
+    wm.textContent = hp ? `ホストの「${clean(hp.n) || '名なし'}」さんが始めるのを待っています。` : 'ホストを探しています…';
+  } else wm.hidden = Math.min(8, humans.length) + nb >= 2 ? true : (wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってください。', false);
+  if (world && world.round > 0 && world.phase === 'lobby') {
+    $('lobbyTitle').textContent = world.winner >= 0 && world.slots[world.winner] ? `ラウンド${world.round}は「${world.slots[world.winner].name}」の勝ち` : `ラウンド${world.round}は引き分け`;
+  } else $('lobbyTitle').textContent = '対戦ロビー';
+}
+
+// =====================================================================
+// 入力
+// =====================================================================
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); placeBomb(); }
+  if (e.code === 'Escape' && app === 'adv' && !everLocked) pause();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+const cvs = renderer.domElement;
+let dragging = false;
+function lock() { try { const p = cvs.requestPointerLock && cvs.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+const locked = () => document.pointerLockElement === cvs;
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) { everLocked = true; $('hint').textContent = ''; }
+  else if (app === 'adv' && !paused && everLocked) pause();
+  else if (app === 'battle' && world && world.phase !== 'lobby' && !isTouch) $('hint').textContent = '画面をクリックすると、また視点を動かせます';
+});
+cvs.addEventListener('mousedown', e => {
+  if (isTouch) return; audio();
+  if (app === 'title' || paused) return;
+  if (locked()) { placeBomb(); return; }
+  lock(); dragging = true;
+});
+addEventListener('mouseup', () => { dragging = false; });
+addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
+function look(dx, dy, s) { me.yaw -= dx * s; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch - dy * s)); }
+const joy = { id: null, x: 0, y: 0, vx: 0, vy: 0 }, lookT = { id: null, x: 0, y: 0 };
+const joyEl = $('joy'), knob = $('knob');
+joyEl.addEventListener('pointerdown', e => { e.preventDefault(); audio(); joy.id = e.pointerId; const r = joyEl.getBoundingClientRect(); joy.x = r.left + r.width / 2; joy.y = r.top + r.height / 2; joyMove(e); joyEl.setPointerCapture(e.pointerId); });
+joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
+const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = null; joy.vx = joy.vy = 0; knob.style.transform = ''; } };
+joyEl.addEventListener('pointerup', joyEnd); joyEl.addEventListener('pointercancel', joyEnd);
+function joyMove(e) { let dx = e.clientX - joy.x, dy = e.clientY - joy.y; const d = Math.hypot(dx, dy), m = 45; if (d > m) { dx *= m / d; dy *= m / d; } joy.vx = dx / m; joy.vy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; audio(); lookT.id = e.pointerId; lookT.x = e.clientX; lookT.y = e.clientY; });
+cvs.addEventListener('pointermove', e => { if (e.pointerId !== lookT.id) return; look(e.clientX - lookT.x, e.clientY - lookT.y, 0.006); lookT.x = e.clientX; lookT.y = e.clientY; });
+const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
+cvs.addEventListener('pointerup', lookEnd); cvs.addEventListener('pointercancel', lookEnd);
+$('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); placeBomb(); });
+
+// =====================================================================
+// 画面の切り替え
+// =====================================================================
+function toTitle() {
+  if (document.exitPointerLock && locked()) document.exitPointerLock();
+  leaveRoom(); app = 'title'; paused = false;
+  G = newG('battle'); world = snapshot(); clearView(); lastRound = -1; lastPhase = '';
+  ['lobbyOv', 'pauseOv', 'overOv'].forEach(id => $(id).hidden = true); $('titleOv').hidden = false;
+  $('hint').textContent = ''; showMsg('');
+}
+function startAdvMode() {
+  audio(); leaveRoom(); app = 'adv'; paused = false;
+  G = newG('adv'); G.stage = 1; G.lives = 3; me.mb = 1; me.range = 2; me.speed = 3.0;
+  clearView(); lastRound = -1; startAdv(); world = snapshot();
+  $('titleOv').hidden = true; $('overOv').hidden = true;
+  if (!isTouch) { lock(); $('hint').textContent = 'マウスが動かないときは画面をドラッグ。←→キーでも向きを変えられます'; }
+  showMsg('ステージ 1', 1200);
+}
+async function startBattleMode() {
+  audio(); app = 'battle'; paused = false;
+  G = newG('battle'); world = snapshot(); clearView(); lastRound = -1; lastPhase = 'lobby';
+  me.alive = false; me.round = -1;
+  $('titleOv').hidden = true; $('lobbyOv').hidden = false;
+  renderLobby();
+  await joinRoom($('roomIn').value);
+  if (!nr) { hosting = true; }
+  renderLobby();
+}
+function pause() { if (app !== 'adv' || paused) return; paused = true; $('pauseOv').hidden = false; }
+function resume() { paused = false; $('pauseOv').hidden = true; if (!isTouch) lock(); last = performance.now(); }
+$('advBtn').addEventListener('click', startAdvMode);
+$('battleBtn').addEventListener('click', startBattleMode);
+$('resumeBtn').addEventListener('click', resume);
+$('quitBtn').addEventListener('click', toTitle);
+$('retryBtn').addEventListener('click', startAdvMode);
+$('overBack').addEventListener('click', toTitle);
+$('backBtn').addEventListener('click', toTitle);
+$('roomBtn').addEventListener('click', async () => { G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
+$('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
+$('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
+$('roundBtn').addEventListener('click', () => { if (!hosting) return; audio(); startRound(); if (!isTouch) lock(); });
+
+// =====================================================================
+// LOOP
+// =====================================================================
+let last = performance.now();
+const mc = $('miniC').getContext('2d');
+function drawMini(t) {
+  const cs = 10; mc.clearRect(0, 0, 150, 130);
+  for (let k = 0; k < W * H; k++) {
+    const c = world.g[k], x = k % W, y = (k / W) | 0;
+    mc.fillStyle = c === '1' ? '#5a6480' : c === '2' ? '#9a6233' : '#22301f'; mc.fillRect(x * cs, y * cs, cs, cs);
+    const p = world.p[k]; if (p !== '0') { mc.fillStyle = p === 'f' ? '#ff6a3a' : p === 'b' ? '#5f8cff' : '#3fd47f'; mc.fillRect(x * cs + 3, y * cs + 3, 4, 4); }
+    if (world.f[k] !== '0') { mc.fillStyle = `rgba(255,170,40,${0.4 + world.f[k] / 10})`; mc.fillRect(x * cs, y * cs, cs, cs); }
+  }
+  for (const b of world.bombs) { mc.fillStyle = Math.sin(t * 16) > 0 || b.t > 1 ? '#111' : '#ff3b2a'; mc.beginPath(); mc.arc(b.x * cs + 5, b.y * cs + 5, 3.5, 0, 7); mc.fill(); }
+  for (const e of world.en) if (!e.dead) { mc.fillStyle = '#e07bff'; mc.beginPath(); mc.arc(e.x * cs, e.z * cs, 3.5, 0, 7); mc.fill(); }
+  if (world.phase !== 'lobby') for (const [id, a] of view.avatars) if (a.visible) {
+    const i = world.slots.findIndex(s => s.id === id); mc.fillStyle = COLORS[i % 8];
+    mc.beginPath(); mc.arc(a.position.x * cs, a.position.z * cs, 3.5, 0, 7); mc.fill(); mc.strokeStyle = '#000'; mc.lineWidth = 1; mc.stroke();
+  }
+  if (me.alive) {
+    mc.save(); mc.translate(me.x * cs, me.z * cs); mc.rotate(-me.yaw);
+    mc.fillStyle = '#fff'; mc.beginPath(); mc.moveTo(0, -6); mc.lineTo(4, 4); mc.lineTo(-4, 4); mc.closePath(); mc.fill(); mc.restore();
+  }
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (app === 'battle') netTick(dt);
+  if (app === 'battle' && !hosting && R && R.kick && myId() !== 'me' && R.kick.includes(myId())) { toTitle(); showMsg('ホストに部屋から外されました', 4000); }
+  if (!paused && (app === 'adv' || (app === 'battle' && hosting))) tickSim(dt, t);
+  if (app === 'adv' || hosting || app === 'title') world = snapshot(); else if (R) world = R;
+  if (app !== 'title' && world) {
+    if (world.round !== me.round && world.phase !== 'lobby') onNewRound();
+    if (!paused) updateMe(dt);
+    // 局面の変化
+    if (world.phase !== lastPhase) {
+      if (app === 'battle') {
+        if (world.phase === 'play') { $('lobbyOv').hidden = true; if (!isTouch && !locked()) $('hint').textContent = '画面をクリックすると視点を動かせます'; }
+        if (world.phase === 'end') {
+          const w = world.slots[world.winner];
+          showMsg(w ? (w.id === myId() ? 'あなたの勝ち！' : `${w.name} の勝ち！`) : '引き分け', 3000);
+          if (w && w.id === myId()) { tone(523, 0.15); setTimeout(() => tone(784, 0.3), 150); }
+        }
+        if (world.phase === 'lobby' && lastPhase) { if (document.exitPointerLock && locked()) document.exitPointerLock(); $('lobbyOv').hidden = false; me.alive = false; $('hint').textContent = ''; }
+      }
+      if (app === 'adv' && world.phase === 'end') showMsg('ステージクリア！', 2400);
+      lastPhase = world.phase;
+    }
+    if (app === 'adv' && world.round !== lastRound) { lastRound = world.round; if (world.round > 1) showMsg('ステージ ' + G.stage, 1100); }
+    if (app === 'battle' && world.phase === 'play' && world.cd > 0 && me.round === world.round) { const n = Math.ceil(world.cd); if ($('msg').textContent !== String(n)) showMsg(String(n)); }
+    else if (app === 'battle' && world.phase === 'play' && /^[0-9]$/.test($('msg').textContent)) { showMsg('スタート！', 700); tone(660, 0.12); }
+    // 冒険でやられた後
+    if (app === 'adv' && !me.alive && me.dieT > 0) {
+      me.dieT -= dt;
+      if (me.dieT <= 0) {
+        G.lives--;
+        if (G.lives <= 0) { if (document.exitPointerLock && locked()) document.exitPointerLock(); $('overSub').textContent = `ステージ ${G.stage} まで進んで ${G.score} 点`; $('overOv').hidden = false; app = 'over'; }
+        else { startAdv(); showMsg('ステージ ' + G.stage, 1100); }
+      }
+    } else if (!me.alive && me.dieT > 0) me.dieT -= dt;
+    syncView(dt, t);
+  }
+  // 危険の赤
+  let danger = 0;
+  if (world && me.alive && world.phase === 'play') {
+    const pc = idx(Math.floor(me.x), Math.floor(me.z));
+    for (const b of world.bombs) if (wBlast(b).some(([x, y]) => idx(x, y) === pc)) danger = Math.max(danger, 1 - Math.min(b.t, 2.6) / 2.6);
+  }
+  $('danger').style.opacity = danger ? (0.25 + danger * 0.55) * (0.75 + Math.sin(t * 14) * 0.25) : 0;
+  const fl = $('flash'); fl.style.opacity = Math.max(0, (+fl.style.opacity || 0) - dt * 1.5);
+  // カメラ
+  const overhead = app === 'title' || (app === 'battle' && (world.phase === 'lobby' || (!me.alive && me.dieT <= 0)));
+  if (overhead) {
+    const a = app === 'title' ? Math.sin(t * 0.2) * 0.25 : t * 0.05;
+    camera.position.set(W / 2 + Math.sin(a) * 9, 11, H / 2 + Math.cos(a) * 9);
+    camera.lookAt(W / 2, 0, H / 2);
+    scene.fog.far = 40; scene.fog.near = 20; $('cross').style.opacity = 0;
+  } else {
+    scene.fog.far = 14; scene.fog.near = 4; $('cross').style.opacity = me.alive ? 0.7 : 0;
+    let h = 0.55 + Math.sin(me.bob) * 0.025, roll = 0;
+    if (!me.alive && me.dieT > 0) { const p = Math.min(1, 1 - Math.max(0, me.dieT - 0.6)); h = 0.55 - 0.42 * p; roll = p * 0.9; }
+    shake = Math.max(0, shake - dt * 0.8);
+    camera.position.set(me.x + (Math.random() - .5) * shake, h + (Math.random() - .5) * shake, me.z + (Math.random() - .5) * shake);
+    camera.rotation.set(me.pitch, me.yaw, roll);
+  }
+  lamp.position.set(me.x, 1.2, me.z);
+  renderer.render(scene, camera);
+  if (world) drawMini(t);
+  hudT -= dt; if (hudT <= 0) { hudT = 0.2; updateHud(); renderLobby(); }
+  requestAnimationFrame(frame);
+}
+toTitle();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
