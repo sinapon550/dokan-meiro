@@ -153,6 +153,10 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <p class="sub">箱だらけの迷路を自分の目線で歩いて、爆弾で道をひらく一人称アクション。</p>
     <div class="row">
       <label class="f" for="nameIn">名前（対戦で表示）<input type="text" id="nameIn" maxlength="10" placeholder="なまえ"></label>
+      <label class="f" for="wordIn">合言葉（みんなで同じ言葉を入れる）<input type="text" id="wordIn" maxlength="24" placeholder="例：ねこまつり" autocomplete="off"></label>
+    </div>
+    <p class="status" id="wordWarn" hidden>合言葉が空です。このまま進むと、あなただけの部屋になります。友だちと遊ぶときは、全員で同じ合言葉を入れてから「対戦」を押してください。</p>
+    <div class="row" hidden>
     </div>
     <div class="row">
       <button class="go" id="battleBtn" type="button">対戦（8人まで）</button>
@@ -168,7 +172,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
       <kbd>クリック / Space</kbd><span>足もとに爆弾を置く</span>
       <kbd>Shift / J</kbd><span>ジャンプ（箱や壁の上から周りを見わたせる）</span>
-      <kbd>M</kbd><span>BGMのオン・オフ</span>
+      <kbd>M</kbd><span>BGMのオン・オフ（曲は対戦ロビーでホストが選びます）</span>
     </div>
     <div class="items">
       <span><b>火</b> 火力が1マス伸びる</span>
@@ -208,6 +212,12 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="tbtn sbtn" type="button" data-s="0">ふつう</button>
       <button class="tbtn sbtn" type="button" data-s="1">穴あき</button>
       <button class="tbtn sbtn" type="button" data-s="2">毎回ランダム</button>
+    </div>
+    <div class="row" id="musicCtl">
+      <span>BGM（全員同じ曲）</span>
+      <button class="tbtn mbtn" type="button" data-m="0">1曲め</button>
+      <button class="tbtn mbtn" type="button" data-m="1">2曲め</button>
+      <button class="tbtn mbtn" type="button" data-m="2">3曲め</button>
     </div>
     <div class="row" id="cpuCtl">
       <span>CPUの強さ</span>
@@ -520,12 +530,10 @@ function bgmStop() {
   bgm.playing = false; clearInterval(bgm.timer);
   const out = bgm.out; try { out.gain.setTargetAtTime(0, ac.currentTime, 0.05); setTimeout(() => out.disconnect(), 400); } catch (e) {}
 }
-function bgmLabel() { document.querySelectorAll('.bgmb').forEach(b => b.textContent = bgm.on ? 'BGM ' + TRACKS[bgm.track].name + '曲め' : 'BGM オフ'); }
+function bgmLabel() { document.querySelectorAll('.bgmb').forEach(b => b.textContent = bgm.on ? 'BGM オン' : 'BGM オフ'); }
 // 押すたびに 1曲め → 2曲め → 3曲め → オフ → 1曲め …
 function bgmToggle() {
-  if (!bgm.on) { bgm.on = true; bgm.track = 0; }
-  else if (bgm.track < TRACKS.length - 1) bgm.track++;
-  else bgm.on = false;
+  bgm.on = !bgm.on;
   try { localStorage.setItem('dokan-bgm', bgm.on ? 'on' : 'off'); localStorage.setItem('dokan-bgm-track', String(bgm.track)); } catch (e) {}
   bgmStop(); if (bgm.on) setTimeout(bgmStart, 120); bgmLabel();
 }
@@ -536,7 +544,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -934,14 +942,14 @@ function snapshot() {
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy })),
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType,
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack,
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10)]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy]),
-    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType };
+    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -955,13 +963,13 @@ function decode(o) {
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
-    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(2, o.sg | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
+    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(2, o.sg | 0)), bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
   };
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.champ = w.champ == null ? -1 : w.champ;
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
   g.bombs = w.bombs.map(b => ({ ...b })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
   for (let k = 0; k < W * H; k++) {
@@ -982,10 +990,12 @@ function gFromWorld(w) {
 // =====================================================================
 // NET（room の presence だけで同期する）
 // =====================================================================
+let roomNo = '', joinedAt = 0;
 let roomApi = null, nr = null, myPeer = 'me', hosting = true, R = null, noHostT = 0, sendT = 0, netState = 'off', netKind = 'claude';
 
 // ---- Claude の外（ふつうのWebページ）では PeerJS で同じ形の部屋を作る ----
 // 部屋ごとに「まとめ役」を1人決め、全員の presence をまとめ役が配り直す（星形）。
+const PEER_OPT = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun1.l.google.com:19302' }] } };
 class P2PRoom {
   constructor(name) {
     this.name = name; this.hubId = 'dokanmeiro-v' + VER + '-' + name;
@@ -998,7 +1008,7 @@ class P2PRoom {
   start() {
     if (this.closed) return;
     this.cleanupPeer(); this.isHub = false;
-    const hp = new Peer(this.hubId);
+    const hp = new Peer(this.hubId, PEER_OPT);
     this.peer = hp;
     hp.on('open', () => {
       if (this.peer !== hp) return;
@@ -1031,7 +1041,7 @@ class P2PRoom {
   }
   startClient() {
     this.cleanupPeer();
-    const cp = new Peer(); this.peer = cp;
+    const cp = new Peer(PEER_OPT); this.peer = cp;
     cp.on('open', () => {
       if (this.peer !== cp) return;
       const c = cp.connect(this.hubId, { reliable: true }); this.hubConn = c;
@@ -1110,7 +1120,7 @@ async function joinRoom(word) {
   nr = null;
   if (!roomApi) { netState = 'off'; hosting = true; myPeer = 'me'; return; }
   netState = 'joining';
-  const key = await roomKey(word);
+  const key = await roomKey(word); roomNo = key.slice(0, 4).toUpperCase(); joinedAt = performance.now();
   try { nr = await roomApi.join('dokan-' + key); netState = 'on'; }
   catch (e) { nr = roomApi; netState = 'lobby'; }
   hosting = false; R = null; noHostT = 0;
@@ -1152,6 +1162,8 @@ function netTick(dt) {
 let myName = '';
 try { myName = clean(localStorage.getItem('dokan-name') || ''); } catch (e) {}
 $('nameIn').value = myName;
+try { $('wordIn').value = localStorage.getItem('dokan-word') || ''; } catch (e) {}
+$('wordIn').addEventListener('input', () => { $('wordWarn').hidden = true; try { localStorage.setItem('dokan-word', $('wordIn').value.trim().slice(0, 24)); } catch (e) {} });
 $('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
 
 const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, jy: 0, jv: 0, jumpReq: false, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
@@ -1499,8 +1511,10 @@ function renderLobby() {
   const st = $('netStatus');
   if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
   else if (netState === 'joining') st.textContent = '部屋に入っています…';
-  else if (netKind === 'p2p' && nr && !nr.connected()) st.textContent = `合言葉「${$('roomIn').value}」の部屋につないでいます…`;
-  else st.textContent = `合言葉「${$('roomIn').value}」の部屋にいます（${humans.length}人）。このページのURLと合言葉を送った人だけが入れます。`;
+  else if (netKind === 'p2p' && nr && !nr.connected()) st.textContent = performance.now() - joinedAt > 10000
+    ? `部屋番号 ${roomNo}：ほかの人とつながりません。ネットの環境によっては直接つながらないことがあります。ページを読み込み直すか、別の回線（スマホのテザリングなど）で試してください。`
+    : `部屋番号 ${roomNo}：つないでいます…`;
+  else st.textContent = `部屋番号 ${roomNo}（${humans.length}人）。同じ合言葉なら全員この番号になります。番号がちがう人は、合言葉が少しちがうか、古いページのままです（読み込み直してください）。`;
   const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
   const pl = $('plist');
   const sig = JSON.stringify([humans.map(h => [h.id, h.name, isReady(h.id, hostId)]), nb, hostId, hosting, [...wins]]);
@@ -1531,15 +1545,18 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   const fto = hosting ? G.firstTo : (R ? R.firstTo : 3);
   const clv = hosting ? G.cpuLv : (R ? R.cpuLv : 1);
   const stv = hosting ? G.stageType : (R ? R.stageType : 0);
+  const mtv = hosting ? G.bgmTrack : (R ? R.bgmTrack : 0);
+  document.querySelectorAll('.mbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.m === mtv)));
+  $('musicCtl').hidden = !hosting;
   document.querySelectorAll('.sbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === stv)));
   $('stageCtl').hidden = !hosting;
   document.querySelectorAll('.cbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.c === clv)));
   $('cpuCtl').hidden = !hosting;
-  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
+  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
   document.querySelectorAll('.fbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.f === fto)));
   $('timeCtl').hidden = !hosting; $('matchCtl').hidden = !hosting;
   $('timeInfo').hidden = hosting;
-  $('timeInfo').textContent = '制限時間：' + (tlim ? tlim / 60 + '分' : 'なし') + '　勝負：' + (fto === 1 ? '1本勝負' : fto ? fto + '先' : 'ずっと') + '　CPU：' + ['よわい', 'ふつう', 'つよい'][clv] + '　ステージ：' + ['ふつう', '穴あき', '毎回ランダム'][stv];
+  $('timeInfo').textContent = '制限時間：' + (tlim ? tlim / 60 + '分' : 'なし') + '　勝負：' + (fto === 1 ? '1本勝負' : fto ? fto + '先' : 'ずっと') + '　CPU：' + ['よわい', 'ふつう', 'つよい'][clv] + '　ステージ：' + ['ふつう', '穴あき', '毎回ランダム'][stv] + '　BGM：' + (mtv + 1) + '曲め';
   $('hostCtl').hidden = !hosting;
   const players = humans.slice(0, 8), others8 = players.filter(h => h.id !== hostId);
   const readyN = others8.filter(h => isReady(h.id, hostId)).length, allReady = readyN === others8.length;
@@ -1645,6 +1662,10 @@ function startAdvMode() {
   showMsg('ステージ 1', 1200);
 }
 async function startBattleMode() {
+  const w = $('wordIn').value.trim();
+  if (!w && $('wordWarn').hidden) { $('wordWarn').hidden = false; $('wordIn').focus(); return; }
+  $('wordWarn').hidden = true;
+  $('roomIn').value = w;
   audio(); app = 'battle'; paused = false;
   G = newG('battle'); world = snapshot(); clearView(); lastRound = -1; lastPhase = 'lobby';
   me.alive = false; me.round = -1;
@@ -1663,13 +1684,14 @@ $('quitBtn').addEventListener('click', toTitle);
 $('retryBtn').addEventListener('click', startAdvMode);
 $('overBack').addEventListener('click', toTitle);
 $('backBtn').addEventListener('click', toTitle);
-$('roomBtn').addEventListener('click', async () => { G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
+$('roomBtn').addEventListener('click', async () => { $('wordIn').value = $('roomIn').value.trim(); try { localStorage.setItem('dokan-word', $('wordIn').value); } catch (e) {} G = newG('battle'); world = snapshot(); renderLobby(); await joinRoom($('roomIn').value); renderLobby(); });
 $('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
 $('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
-document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
+document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
 document.querySelectorAll('.fbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.firstTo = +b.dataset.f; renderLobby(); } }));
 document.querySelectorAll('.cbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.cpuLv = +b.dataset.c; renderLobby(); } }));
 document.querySelectorAll('.sbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.stageType = +b.dataset.s; renderLobby(); } }));
+document.querySelectorAll('.mbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { audio(); G.bgmTrack = +b.dataset.m; renderLobby(); } }));
 $('readyBtn').addEventListener('click', () => {
   audio();
   const cur = world ? world.round : 0;
@@ -1720,6 +1742,9 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (app === 'battle') netTick(dt);
   bgmDuck();
+  // 対戦中はホストが選んだ曲に全員そろえる
+  const wantTrack = app === 'battle' && world && typeof world.bgmTrack === 'number' ? world.bgmTrack : (app === 'adv' ? 0 : bgm.track);
+  if (wantTrack !== bgm.track) { bgm.track = wantTrack; bgm.step = 0; }
   const hurry = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl <= SHRINK_START);
   if (hurry && !bgm.fast && me.alive) showMsg('ステージがせまくなる！', 1800);
   bgm.fast = hurry;
