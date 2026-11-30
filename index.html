@@ -846,7 +846,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], allow: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 2, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], allow: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 2, champ: -1, cpuLv: 1, stageType: 7, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -2791,7 +2791,7 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   $('teamCtl').hidden = !hosting;
   $('rateInfo').textContent = 'あなたのレート ' + myRate + (lastRateDelta ? '（' + (lastRateDelta > 0 ? '+' : '') + lastRateDelta + '）' : '');
   const clv = hosting ? G.cpuLv : (R ? R.cpuLv : 1);
-  const stv = hosting ? G.stageType : (R ? R.stageType : 0);
+  const stv = hosting ? G.stageType : (R ? R.stageType : 7);
   drawStagePreview(stv);
   const mtv = hosting ? G.bgmTrack : (R ? R.bgmTrack : 0);
   document.querySelectorAll('.mbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.m === mtv)));
