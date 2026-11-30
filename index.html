@@ -396,9 +396,9 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <span><b class="ic">💣</b> おける ばくだんが 1こ ふえる</span>
       <span><b class="ic">👟</b> あしが すこし はやくなる</span>
       <span><b class="ic">🦶</b> めのまえの ばくだんを けって ころがせる</span>
-      <span><b class="ic">❤️</b> ひとりで ぼうけんの ときだけ。のこりが 1 ふえる</span>
+      <span><b class="ic">❤️</b> ひとりで ぼうけんの ときのみ。のこりが 1 ふえる</span>
     </div>
-    <p class="sub howto">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げてください。右上の地図は自分が歩いたまわりだけ見えて、その下に自分のまわりを上から見た画面が出ます。</p>
+    <p class="sub howto">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げよう。右上の地図は自分が歩いたまわりのみ見えて、その下に自分のまわりを上から見た画面が出ます。</p>
   </div>
 </div>
 
@@ -2735,10 +2735,10 @@ function renderLobby() {
   $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '-----';
   $('inviteRow').hidden = $('roomBig').hidden;   // 誘うボタンは部屋にいる全員に出す $('shareBtn').hidden = !navigator.share || inApp; $('lineBtn').hidden = inApp;
   const st = $('netStatus');
-  if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
+  if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦のみできます。';
   else if (netState === 'joining') st.textContent = '部屋に入っています…';
   else if (netKind === 'p2p' && nr && !nr.connected()) st.textContent = performance.now() - joinedAt > 10000
-    ? 'ほかの人とつながりません。ネットの環境によっては直接つながらないことがあります。ページを読み込み直すか、別の回線（スマホのテザリングなど）で試してください。'
+    ? 'ほかの人とつながりません。ネットの環境によっては直接つながらないことがあります。ページを読み込み直すか、別の回線（スマホのテザリングなど）で試してね。'
     : 'つないでいます…';
   else st.textContent = `いま${humans.length}人。この部屋番号を友だちに伝えると、タイトル画面の「友だちの部屋番号」から入れます。`;
   const wins = new Map((world && world.slots || []).map(s => [s.id, s.wins]));
@@ -2819,8 +2819,8 @@ function renderLobbyRest(humans, nb, botN, hostId) {
     wm.hidden = false;
     const hp = hostId ? peerPresence(hostId) : null;
     const gateWait = needApprove() && R && hostId && !(R.allow || []).includes(myId()) && hostId !== myId();
-    wm.textContent = gateWait ? 'ホストが「いれる」を おすのを まっています…' : !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || autoName(hostId)}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してください。';
-  } else if (players.length + nb < 2) { wm.hidden = false; wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってください。'; }
+    wm.textContent = gateWait ? 'ホストが「いれる」を おすのを まっています…' : !hp ? 'ホストを探しています…' : meReady ? `ホストの「${clean(hp.n) || autoName(hostId)}」さんが始めるのを待っています。` : '準備ができたら「レディー！」を押してね。';
+  } else if (players.length + nb < 2) { wm.hidden = false; wm.textContent = 'CPUを1人以上入れるか、友だちが来るのを待ってね。'; }
   else if (!allReady) { wm.hidden = false; wm.textContent = 'みんながレディーを押すと始められます。押さない人は「外す」で外せます。'; }
   else wm.hidden = true;
   if (world && world.round > 0 && world.phase === 'lobby') {
