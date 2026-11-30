@@ -55,6 +55,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 @keyframes tbob{50%{transform:translateY(-6px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){#trophy svg{animation:none}}
 #msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
+#menuBtn{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font:700 13px var(--body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;z-index:5;}
 #keyGuide{left:max(16px,env(safe-area-inset-left,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--fg);}
 #keyGuide span{display:flex;align-items:center;gap:4px;}
 #keyGuide kbd{font-size:11px;padding:0 5px;}
@@ -97,6 +98,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 .touch #touch{display:block;}
 #joy{position:fixed;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.3);}
+#kickBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 20px);bottom:calc(140px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;background:#5b2f8a;color:var(--fg);font-family:var(--display);font-size:11px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #jumpBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 96px);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;background:#2c3a55;color:var(--fg);font-family:var(--display);font-size:12px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #bombBtn{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#2a1700;font-family:var(--display);font-size:16px;border:0;box-shadow:0 4px 0 #8a5300;}
 @media (max-width:520px){#mini canvas,#ohFrame{width:112px;height:97px;}.chip{font-size:11px;padding:4px 7px}.chip b{font-size:14px}#board{font-size:11px}}
@@ -135,16 +137,18 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="hud" id="keyGuide" hidden>
   <span><kbd>W A S D</kbd>歩く</span>
   <span><kbd>マウス</kbd>見まわす</span>
-  <span><kbd>クリック</kbd><kbd>Space</kbd>爆弾</span>
-  <span><kbd>Shift</kbd><kbd>J</kbd>ジャンプ</span>
+  <span><kbd>クリック</kbd>爆弾</span>
+  <span><kbd>Space</kbd>ジャンプ（穴もこえられる）</span>
+  <span><kbd>Shift</kbd>キック（蹴アイテム）</span>
   <span><kbd>M</kbd>BGM</span>
-  <span><kbd>Esc</kbd>マウスを離す</span>
+  <span><kbd>Esc</kbd>メニュー</span>
 </div>
 
 <div id="touch">
   <div id="joy"><div id="knob"></div></div>
   <button id="bombBtn" type="button">爆弾</button>
   <button id="jumpBtn" type="button">ジャンプ</button>
+  <button id="kickBtn" type="button">キック</button>
 </div>
 
 <div class="overlay" id="titleOv">
@@ -170,15 +174,17 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
-      <kbd>クリック / Space</kbd><span>足もとに爆弾を置く</span>
-      <kbd>Shift / J</kbd><span>ジャンプ（箱や壁の上から周りを見わたせる）</span>
+      <kbd>クリック</kbd><span>足もとに爆弾を置く</span>
+      <kbd>Space</kbd><span>ジャンプ（周りを見わたせる。穴も飛びこえられる）</span>
+      <kbd>Shift</kbd><span>キック（「蹴」を取ると、目の前の爆弾をけって転がせる）</span>
+      <kbd>Esc</kbd><span>メニュー（BGM・音量・感度の変更）</span>
       <kbd>M</kbd><span>BGMのオン・オフ（曲は対戦ロビーでホストが選びます）</span>
     </div>
     <div class="items">
       <span><b>火</b> 火力が1マス伸びる</span>
       <span><b>弾</b> 置ける爆弾が1個増える</span>
       <span><b>速</b> 足が1.1倍ずつ速くなる</span>
-      <span><b>蹴</b> 爆弾にぶつかるとけって転がせる</span>
+      <span><b>蹴</b> Shiftで目の前の爆弾をけって転がせる</span>
     </div>
     <p class="sub">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げてください。右上の地図は自分が歩いたまわりだけ見えて、その下に自分のまわりを上から見た画面が出ます。</p>
   </div>
@@ -249,15 +255,23 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 </div>
 
 <div class="overlay" id="pauseOv" hidden>
-  <div class="card" style="text-align:center">
-    <h2>一時停止</h2>
-    <p class="sub">クリックで再開</p>
-    <div class="row" style="justify-content:center">
+  <div class="card">
+    <h2 id="menuTitle">一時停止</h2>
+    <p class="sub" id="menuSub">「つづける」で戻ります。</p>
+    <div class="row">
+      <button class="sec bgmb" id="bgmBtn3" type="button">BGM オン</button>
+    </div>
+    <div class="row setRow">
+      <label class="f" for="volIn3">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn3" min="0" max="100" step="5"></label>
+      <label class="f" for="sensIn3">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn3" min="20" max="300" step="10"></label>
+    </div>
+    <div class="row">
       <button class="go" id="resumeBtn" type="button">つづける</button>
       <button class="sec" id="quitBtn" type="button">タイトルへ</button>
     </div>
   </div>
 </div>
+<button id="menuBtn" type="button" hidden>メニュー</button>
 
 <div class="overlay" id="overOv" hidden>
   <div class="card" style="text-align:center">
@@ -920,7 +934,9 @@ function tickSim(dt, t) {
         }
       } else G.endWait = 0;
     } else if (G.phase === 'end') {
-      G.endT -= dt; if (G.endT <= 0) G.phase = 'lobby';
+      G.endT -= dt;
+      // 2先・3先は、優勝が決まるまでロビーに戻らず次のラウンドへ
+      if (G.endT <= 0) { if (G.firstTo > 0 && G.champ < 0 && G.slots.length >= 2) startRound(); else G.phase = 'lobby'; }
     }
   } else {
     updateEnemies(dt, t);
@@ -1174,7 +1190,9 @@ function mySlotIdx() { return world ? world.slots.findIndex(s => s.id === myId()
 function wCell(x, y) { if (x < 0 || y < 0 || x >= W || y >= H) return '1'; return world.g[idx(x, y)]; }
 const wBombAt = (x, y) => world.bombs.find(b => b.x === x && b.y === y);
 function solidAt(cx, cy) {
-  const c = wCell(cx, cy); if (c !== '0') return true;
+  const c = wCell(cx, cy);
+  if (c === '3' && me.jy > 0.2) return false;   // 跳んでいる間は穴の上を通れる
+  if (c !== '0') return true;
   if ((wBombAt(cx, cy) || me.pending.some(p => p.x === cx && p.y === cy)) && !me.ghost.has(idx(cx, cy))) return true;
   return false;
 }
@@ -1201,11 +1219,11 @@ function placeBomb() {
   me.ghost.add(idx(x, y));
   tone(220, 0.08, 'square', 0.08, -80);
 }
-function die() {
+function die(why) {
   if (!me.alive) return;
   me.alive = false; me.dieT = 1.6;
   tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.opacity = 0.6;
-  showMsg('やられた！', 1400);
+  showMsg(why || 'やられた！', 1400);
 }
 let msgTO = 0;
 function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
@@ -1235,7 +1253,7 @@ function updateMe(dt) {
   // 動けなくなる防止①：自分の体にかかっている爆弾（けった爆弾・ほかの人の爆弾が止まった時など）は、出ていくまですり抜けられる
   for (const [a, c] of corners(me.x, me.z)) { const bx = Math.floor(a), bz = Math.floor(c); if (wBombAt(bx, bz) || me.pending.some(p => p.x === bx && p.y === bz)) me.ghost.add(idx(bx, bz)); }
   // 動けなくなる防止②：壁や箱にめりこんでいたら、近くの空いているマスの真ん中へ戻す
-  if (me.alive && corners(me.x, me.z).some(([a, c]) => wCell(Math.floor(a), Math.floor(c)) !== '0')) {
+  if (me.alive && me.jy === 0 && corners(me.x, me.z).some(([a, c]) => wCell(Math.floor(a), Math.floor(c)) !== '0') && wCell(Math.floor(me.x), Math.floor(me.z)) !== '3') {
     const cx = Math.floor(me.x), cz = Math.floor(me.z);
     const cand = [[0, 0], ...DIRS].map(([dx, dz]) => [cx + dx, cz + dz]).filter(([x, z]) => wCell(x, z) === '0');
     if (cand.length) {
@@ -1271,26 +1289,33 @@ function updateMe(dt) {
     showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: '足が1.1倍に', kick: 'キックできる！' }[type], 900);
   }
   if (world.f[ck] !== '0' && world.phase !== 'lobby') die();
-  if (world.g[ck] === '1' && world.phase !== 'lobby') die();
+  if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
+  if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby') die('穴に落ちた！');
   if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
 }
-function tryKick(dx, dz) {
-  if (!me.kick || me.kickCool > 0 || !world || world.phase !== 'play') return;
+// Shift でける：向いている方向（上下左右のうち近いほう）のとなりのマスに爆弾があればける
+function tryKick() {
+  if (!me.alive || me.kickCool > 0 || !world || world.phase !== 'play' || world.cd > 0) return;
+  if (!me.kick) { showMsg('「蹴」のアイテムが要ります', 900); return; }
+  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
   let sx = 0, sz = 0;
-  if (Math.abs(dx) > Math.abs(dz)) sx = Math.sign(dx); else sz = Math.sign(dz);
-  if (!sx && !sz) return;
-  const cx = Math.floor(me.x), cz = Math.floor(me.z), bx = cx + sx, bz = cz + sz;
-  const b = wBombAt(bx, bz); if (!b || me.ghost.has(idx(bx, bz))) return;
-  const edge = sx ? Math.abs((sx > 0 ? bx : bx + 1) - me.x) : Math.abs((sz > 0 ? bz : bz + 1) - me.z);
-  if (edge > RAD + 0.06) return;
-  me.kickCool = 0.4;
+  if (Math.abs(fx) > Math.abs(fz)) sx = Math.sign(fx); else sz = Math.sign(fz);
+  const cx = Math.floor(me.x), cz = Math.floor(me.z);
+  let b = null, bx = cx, bz = cz;
+  // 足もとの爆弾（置いた直後）か、となりのマスの爆弾
+  for (const [x, z] of [[cx, cz], [cx + sx, cz + sz]]) { const o = wBombAt(x, z); if (o) { b = o; bx = x; bz = z; break; } }
+  if (!b) return;
+  if (bx !== cx || bz !== cz) {
+    const edge = sx ? Math.abs((sx > 0 ? bx : bx + 1) - me.x) : Math.abs((sz > 0 ? bz : bz + 1) - me.z);
+    if (edge > RAD + 0.45) return;
+  }
+  me.kickCool = 0.3;
   if (hosting) gKick(b.id, sx, sz);
   else { me.kq.push([++me.kqSeq, b.id, sx, sz, me.round]); if (me.kq.length > 6) me.kq.shift(); }
   tone(330, 0.07, 'triangle', 0.1, 200);
 }
 function move(dx, dz, dt) {
   me.kickCool = Math.max(0, me.kickCool - dt);
-  tryKick(dx, dz);
   const assist = me.speed * dt;
   if (dx) {
     if (!hits(me.x + dx, me.z)) me.x += dx;
@@ -1586,10 +1611,10 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); placeBomb(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) me.jumpReq = true; }
   if (e.code === 'KeyM') { audio(); bgmToggle(); }
-  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyJ') && !e.repeat) me.jumpReq = true;
-  if (e.code === 'Escape' && app === 'adv' && !everLocked) pause();
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryKick();
+  if (e.code === 'Escape' && (app === 'adv' || app === 'battle') && !locked()) { if ($('pauseOv').hidden) openMenu(); else closeMenu(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const cvs = renderer.domElement;
@@ -1597,9 +1622,8 @@ let dragging = false;
 function lock() { try { const p = cvs.requestPointerLock && cvs.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 const locked = () => document.pointerLockElement === cvs;
 document.addEventListener('pointerlockchange', () => {
-  if (locked()) { everLocked = true; $('hint').textContent = ''; }
-  else if (app === 'adv' && !paused && everLocked) pause();
-  else if (app === 'battle' && world && world.phase !== 'lobby' && !isTouch) $('hint').textContent = '画面をクリックすると、また視点を動かせます';
+  if (locked()) { everLocked = true; $('hint').textContent = ''; $('pauseOv').hidden = true; }
+  else if ((app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby')) && everLocked) openMenu();
 });
 cvs.addEventListener('mousedown', e => {
   if (isTouch) return; audio();
@@ -1641,6 +1665,7 @@ const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
 cvs.addEventListener('pointerup', lookEnd); cvs.addEventListener('pointercancel', lookEnd);
 $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); placeBomb(); });
 $('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); me.jumpReq = true; });
+$('kickBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); tryKick(); });
 
 // =====================================================================
 // 画面の切り替え
@@ -1675,8 +1700,16 @@ async function startBattleMode() {
   if (!nr) { hosting = true; }
   renderLobby();
 }
-function pause() { if (app !== 'adv' || paused) return; paused = true; $('pauseOv').hidden = false; }
-function resume() { paused = false; $('pauseOv').hidden = true; if (!isTouch) lock(); last = performance.now(); }
+function pause() { openMenu(); }
+// ゲーム中のメニュー。冒険は止まる。対戦はみんなと遊んでいるので止まらない
+function openMenu() {
+  if (app !== 'adv' && !(app === 'battle' && world && world.phase !== 'lobby')) return;
+  if (app === 'adv') { paused = true; $('menuTitle').textContent = '一時停止'; $('menuSub').textContent = '「つづける」で戻ります。'; }
+  else { $('menuTitle').textContent = 'メニュー'; $('menuSub').textContent = '対戦は止まらずに進んでいます。「つづける」で戻ります。'; }
+  $('pauseOv').hidden = false;
+}
+function closeMenu() { $('pauseOv').hidden = true; if (paused) { paused = false; last = performance.now(); } if (!isTouch) lock(); }
+function resume() { closeMenu(); }
 $('advBtn').addEventListener('click', startAdvMode);
 $('battleBtn').addEventListener('click', startBattleMode);
 $('resumeBtn').addEventListener('click', resume);
@@ -1707,6 +1740,8 @@ function isReady(id, hostId) {
 }
 $('bgmBtn').addEventListener('click', () => { audio(); bgmToggle(); });
 $('bgmBtn2').addEventListener('click', () => { audio(); bgmToggle(); });
+$('bgmBtn3').addEventListener('click', () => { audio(); bgmToggle(); });
+$('menuBtn').addEventListener('click', () => { audio(); openMenu(); });
 $('roundBtn').addEventListener('click', () => { if (!hosting) return; audio(); startRound(); if (!isTouch) lock(); });
 
 // =====================================================================
@@ -1769,7 +1804,7 @@ function frame(now) {
           }
         }
         if (world.phase === 'play') hideTrophy();
-        if (world.phase === 'lobby' && lastPhase) { if (document.exitPointerLock && locked()) document.exitPointerLock(); $('lobbyOv').hidden = false; me.alive = false; $('hint').textContent = ''; trophyToLobby(); }
+        if (world.phase === 'lobby' && lastPhase) { $('pauseOv').hidden = true; if (document.exitPointerLock && locked()) document.exitPointerLock(); $('lobbyOv').hidden = false; me.alive = false; $('hint').textContent = ''; trophyToLobby(); }
       }
       if (app === 'adv' && world.phase === 'end') showMsg('ステージクリア！', 2400);
       lastPhase = world.phase;
@@ -1815,7 +1850,9 @@ function frame(now) {
   renderer.render(scene, camera);
   const showOh = app !== 'title' && !overhead && world && world.phase !== 'lobby';
   $('ohFrame').hidden = !showOh;
-  $('keyGuide').hidden = !(app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby'));
+  const inGame = app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby');
+  $('keyGuide').hidden = !inGame;
+  $('menuBtn').hidden = !inGame || !$('pauseOv').hidden || (!isTouch && locked());
   if (showOh) renderOverhead();
   if (world) drawMini(t);
   hudT -= dt; if (hudT <= 0) { hudT = 0.2; updateHud(); renderLobby(); }
