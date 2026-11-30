@@ -89,6 +89,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 .touch #touch{display:block;}
 #joy{position:fixed;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.3);}
+#jumpBtn{position:fixed;right:calc(max(24px,env(safe-area-inset-right,0px)) + 96px);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;background:#2c3a55;color:var(--fg);font-family:var(--display);font-size:12px;border:0;box-shadow:0 4px 0 #0b0f18;}
 #bombBtn{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#2a1700;font-family:var(--display);font-size:16px;border:0;box-shadow:0 4px 0 #8a5300;}
 @media (max-width:520px){#mini canvas,#ohFrame{width:112px;height:97px;}.chip{font-size:11px;padding:4px 7px}.chip b{font-size:14px}#board{font-size:11px}}
 @media (prefers-reduced-motion:reduce){#msg{transition:none}}
@@ -127,6 +128,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div id="touch">
   <div id="joy"><div id="knob"></div></div>
   <button id="bombBtn" type="button">爆弾</button>
+  <button id="jumpBtn" type="button">ジャンプ</button>
 </div>
 
 <div class="overlay" id="titleOv">
@@ -145,6 +147,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <kbd>W A S D</kbd><span>歩く</span>
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
       <kbd>クリック / Space</kbd><span>足もとに爆弾を置く</span>
+      <kbd>Shift / J</kbd><span>ジャンプ（箱や壁の上から周りを見わたせる）</span>
       <kbd>M</kbd><span>BGMのオン・オフ</span>
     </div>
     <div class="items">
@@ -352,20 +355,38 @@ function boomSound(dist) {
 }
 
 // ---------- BGM（オリジナルの短いループをその場で鳴らす） ----------
-// 音は A3=220Hz からの半音数。null は休み。8分音符×8で1小節、8小節で1周
-const _ = null;
+// 音は A3=220Hz からの半音数。8分音符×8で1小節。
+// リズム（rhythm の 1 の位置）は毎小節同じ形をくり返し、音の高さだけを2小節ごとに変える
+function makeTrack(t) {
+  const on = t.rhythm.map((v, i) => v ? i : -1).filter(i => i >= 0);
+  const notes = [], lens = [];
+  t.bars.forEach(bar => {
+    for (let i = 0; i < 8; i++) { notes.push(null); lens.push(0); }
+    const base = notes.length - 8;
+    on.forEach((pos, j) => { notes[base + pos] = bar[j % bar.length]; lens[base + pos] = (j + 1 < on.length ? on[j + 1] : 8) - pos; });
+  });
+  return { ...t, notes, lens };
+}
 const TRACKS = [
-  { name: '1', bpm: 144, lead: 'square', drum: 'four', bass: [0, -2, -4, -2, 0, -2, -4, -5], notes: [ // 短調で走る曲
-    12,_,15,_,17,15,12,_,  10,_,12,_,15,_,12,10,  8,_,12,_,15,17,15,12,  10,_,_,10,12,_,7,_,
-    12,_,15,_,17,19,20,_,  19,17,15,_,12,_,15,17,  20,_,19,17,15,_,12,_,  14,_,12,_,11,_,_,_] },
-  { name: '2', bpm: 152, lead: 'triangle', drum: 'four', bass: [3, 8, 10, 3, 3, 8, 10, 3], notes: [ // 明るくはずむ曲
-    3,_,7,10,15,_,10,7,  8,_,12,_,15,12,8,_,  10,_,14,_,17,_,14,10,  15,14,12,10,7,_,_,_,
-    3,7,10,7,15,_,12,_,  8,12,15,12,20,_,17,_,  15,_,14,_,12,_,10,_,  15,_,10,_,3,_,_,_] },
-  { name: '3', bpm: 128, lead: 'sawtooth', drum: 'half', bass: [-7, -7, -11, -12, -7, -9, -11, -12], notes: [ // じりじり迫る曲
-    5,_,_,8,_,_,12,_,  13,_,12,_,8,_,7,_,  5,_,_,8,_,_,12,_,  16,_,_,_,17,_,_,_,
-    17,_,15,_,13,_,12,_,  10,_,12,_,13,_,15,_,  17,_,16,_,13,_,12,_,  16,_,_,_,_,_,_,_] },
+  makeTrack({ name: '1', bpm: 144, lead: 'square', drum: 'four', // 短調で走る曲
+    rhythm: [1, 0, 1, 1, 0, 1, 0, 1], bass: [0, -2, 0, -2, -4, -2, 0, -5],
+    bars: [[12, 15, 17, 15, 12], [10, 12, 15, 12, 10], [12, 15, 17, 19, 20], [19, 17, 15, 12, 15],
+           [8, 12, 15, 17, 15], [10, 14, 17, 14, 10], [12, 15, 17, 15, 12], [14, 12, 11, 12, 12]] }),
+  makeTrack({ name: '2', bpm: 152, lead: 'triangle', drum: 'four', // 明るくはずむ曲
+    rhythm: [1, 1, 0, 1, 1, 0, 1, 0], bass: [3, 10, 3, 10, 8, 10, 8, 3],
+    bars: [[3, 7, 10, 7, 15], [12, 10, 8, 10, 12], [3, 7, 10, 7, 15], [17, 15, 14, 12, 10],
+           [8, 12, 15, 12, 20], [17, 15, 12, 15, 17], [15, 14, 12, 10, 7], [10, 7, 5, 7, 3]] }),
+  makeTrack({ name: '3', bpm: 128, lead: 'sawtooth', drum: 'half', // じりじり迫る曲
+    rhythm: [1, 0, 0, 1, 0, 0, 1, 0], bass: [-7, -7, -7, -7, -11, -9, -11, -12],
+    bars: [[5, 8, 12], [13, 12, 8], [5, 8, 12], [16, 17, 16],
+           [17, 15, 13], [12, 13, 15], [17, 16, 13], [16, 13, 12]] }),
 ];
-const bgm = { on: true, track: 0, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
+// 残り30秒からの、あせらせる曲（同じリズムを速く刻んで、2小節ごとに半音ずつ上がる）
+const HURRY = makeTrack({ name: 'H', bpm: 178, lead: 'square', drum: 'four',
+  rhythm: [1, 1, 1, 1, 1, 0, 1, 0], bass: [0, 0, 1, 1, 2, 2, 3, 3],
+  bars: [[12, 13, 12, 13, 15, 12], [12, 13, 12, 13, 16, 15], [13, 14, 13, 14, 16, 13], [13, 14, 13, 14, 17, 16],
+         [14, 15, 14, 15, 17, 14], [14, 15, 14, 15, 18, 17], [15, 16, 15, 16, 18, 15], [15, 16, 15, 16, 19, 18]] });
+const bgm = { wasFast: false, on: true, track: 0, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
 try { bgm.on = localStorage.getItem('dokan-bgm') !== 'off'; bgm.track = Math.max(0, Math.min(2, +(localStorage.getItem('dokan-bgm-track') || 0) | 0)); } catch (e) {}
 // ---------- 足音（近いほど大きく、左右どちらから来るかも分かる） ----------
 const STEP_RANGE = 5;
@@ -422,12 +443,13 @@ function bgmHit(t, kind) {
 }
 function bgmSched() {
   if (!ac || !bgm.playing) return;
-  const T = TRACKS[bgm.track] || TRACKS[0];
-  const stepLen = 60 / (T.bpm * (bgm.fast ? 1.2 : 1)) / 2;
+  const T = bgm.fast ? HURRY : (TRACKS[bgm.track] || TRACKS[0]);
+  if (bgm.fast !== bgm.wasFast) { bgm.wasFast = bgm.fast; bgm.step = 0; }
+  const stepLen = 60 / T.bpm / 2;
   while (bgm.next < ac.currentTime + 0.25) {
     const st = bgm.step % T.notes.length, t = bgm.next, beat = st % 8, bar = (st / 8) | 0;
     const n = T.notes[st];
-    if (n !== null) bgmNote(220 * Math.pow(2, n / 12), t, stepLen * 1.6, T.lead, T.lead === 'sawtooth' ? 0.11 : 0.18);
+    if (n !== null) bgmNote(220 * Math.pow(2, n / 12), t, stepLen * Math.max(0.9, T.lens[st] * 0.9), T.lead, T.lead === 'sawtooth' ? 0.11 : 0.18);
     const root = 110 * Math.pow(2, T.bass[bar] / 12);
     bgmNote(beat % 2 ? root * 2 : root, t, stepLen * 0.9, 'triangle', 0.45);
     if (T.drum === 'four') { if (beat === 0 || beat === 4) bgmHit(t, 'kick'); if (beat === 2 || beat === 6) bgmHit(t, 'snare'); bgmHit(t, 'hat'); }
@@ -513,6 +535,19 @@ function spawnsLinked(g) {
   }
   return SPAWNS.every(([x, y]) => seen.has(idx(x, y)));
 }
+// せまくなる順番：外周の1周め→2周め（柱はとばす）をうずまき状に
+const SHRINK_START = 30;
+const SHRINK_ORDER = (() => {
+  const out = [];
+  for (let r = 1; r <= 2; r++) {
+    const x0 = r, y0 = r, x1 = W - 1 - r, y1 = H - 1 - r;
+    for (let x = x0; x <= x1; x++) out.push([x, y0]);
+    for (let y = y0 + 1; y <= y1; y++) out.push([x1, y]);
+    for (let x = x1 - 1; x >= x0; x--) out.push([x, y1]);
+    for (let y = y1 - 1; y > y0; y--) out.push([x0, y]);
+  }
+  return out.filter(([x, y]) => !isWall(x, y));
+})();
 function genBattleGrid(holes) {
   const keep = spawnClear(SPAWNS);
   for (let i = 0; i < 80; i++) {
@@ -584,7 +619,7 @@ function startRound() {
   G.slots = list.map((p, i) => makeSlot(p, i, sps[i], prev.get(p.id)));
   hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed', 'kick', 'kick']);
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
-  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.tl = G.timeLimit; G.timeUp = false;
+  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
 }
 function startAdv() {
   const st = G.stage;
@@ -801,6 +836,19 @@ function tickSim(dt, t) {
     if (G.phase === 'play' && G.cd <= 0) {
       const alive = G.slots.filter(s => s.alive);
       if (G.timeLimit > 0) G.tl = Math.max(0, G.tl - dt);
+      // 残り30秒から、外側から1マスずつ壁が落ちてきてステージがせまくなる
+      if (G.timeLimit > 0 && G.tl <= SHRINK_START) {
+        G.shrinkT = (G.shrinkT || 0) + dt;
+        const every = SHRINK_START / SHRINK_ORDER.length;
+        while (G.shrinkT >= every && (G.shrinkI || 0) < SHRINK_ORDER.length) {
+          G.shrinkT -= every;
+          const [x, y] = SHRINK_ORDER[G.shrinkI++];
+          G.grid[y][x] = 1;
+          G.bombs = G.bombs.filter(b => !(b.x === x && b.y === y));
+          G.pu.delete(idx(x, y)); G.flames.delete(idx(x, y));
+          for (const s of G.slots) if (s.bot && s.alive && Math.floor(s.x) === x && Math.floor(s.z) === y) s.alive = false;
+        }
+      }
       if (G.timeLimit > 0 && G.tl <= 0 && alive.length > 1) {
         G.phase = 'end'; G.endT = 3.2; G.winner = -1; G.timeUp = true;
       } else if (alive.length <= 1) {
@@ -1041,7 +1089,7 @@ function netTick(dt) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = 1 / 15;
-    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, w: hosting ? encode(snapshot()) : null };
+    const pres = { v: VER, n: myName || '名なし', x: r2(me.x), z: r2(me.z), yw: r2(me.yaw), a: me.alive ? 1 : 0, rd: me.round, mb: me.mb, bq: me.bq, got: me.got, kq: me.kq, rdy: me.ready, jy: r2(me.jy), w: hosting ? encode(snapshot()) : null };
     nr.presence(pres).catch(() => {});
   }
 }
@@ -1054,7 +1102,7 @@ try { myName = clean(localStorage.getItem('dokan-name') || ''); } catch (e) {}
 $('nameIn').value = myName;
 $('nameIn').addEventListener('input', () => { myName = clean($('nameIn').value); try { localStorage.setItem('dokan-name', myName); } catch (e) {} });
 
-const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
+const me = { x: 1.5, z: 1.5, yaw: 0, pitch: -0.05, alive: false, round: -1, mb: 1, range: 1, speed: 3.0, kick: false, kq: [], kqSeq: 0, kickCool: 0, ready: -1, jy: 0, jv: 0, jumpReq: false, seen: new Uint8Array(W * H), bq: [], bqSeq: 0, got: [], gotSet: new Set(), ghost: new Set(), pending: [], dieT: 0, bob: 0 };
 let app = 'title'; // title | adv | battle
 let paused = false, everLocked = false, shake = 0, world = null;
 
@@ -1110,6 +1158,14 @@ function onNewRound() {
 
 function updateMe(dt) {
   const canMove = me.alive && world.phase !== 'lobby' && world.cd <= 0 && !paused;
+  // ジャンプ：見る高さが上がるだけ（箱や穴を越えることはできない）
+  if (me.jumpReq && canMove && me.jy === 0) { me.jv = 4.3; tone(300, 0.08, 'triangle', 0.06, 250); }
+  me.jumpReq = false;
+  if (me.jy > 0 || me.jv > 0) {
+    me.jv -= 9.5 * dt; me.jy = Math.max(0, me.jy + me.jv * dt);
+    if (me.jy === 0) { me.jv = 0; tone(110, 0.08, 'sine', 0.12, -40); }
+  }
+  if (!me.alive) { me.jy = 0; me.jv = 0; }
   if (keys.ArrowLeft || keys.KeyQ) me.yaw += 2.6 * dt;
   if (keys.ArrowRight || keys.KeyE) me.yaw -= 2.6 * dt;
   // 動けなくなる防止①：自分の体にかかっている爆弾（けった爆弾・ほかの人の爆弾が止まった時など）は、出ていくまですり抜けられる
@@ -1151,6 +1207,7 @@ function updateMe(dt) {
     showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: '足が1.1倍に', kick: 'キックできる！' }[type], 900);
   }
   if (world.f[ck] !== '0' && world.phase !== 'lobby') die();
+  if (world.g[ck] === '1' && world.phase !== 'lobby') die();
   if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
 }
 function tryKick(dx, dz) {
@@ -1190,7 +1247,7 @@ function move(dx, dz, dt) {
 // =====================================================================
 // VIEW（world を3Dに映す）
 // =====================================================================
-const view = { g: '', crates: new Array(W * H).fill(null), holes: new Array(W * H).fill(null), bombs: new Map(), flames: new Map(), pu: new Map(), avatars: new Map(), enemies: [] };
+const view = { g: '', crates: new Array(W * H).fill(null), holes: new Array(W * H).fill(null), dwalls: new Array(W * H).fill(null), bombs: new Map(), flames: new Map(), pu: new Map(), avatars: new Map(), enemies: [] };
 function makeAvatar() {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -1215,9 +1272,21 @@ function setAvatarLook(a, name, color) {
   }
 }
 function syncView(dt, t) {
+  for (const m of view.dwalls) if (m && m.userData.fall) {
+    m.position.y = Math.max(0.5, m.position.y - dt * 14);
+    if (m.position.y === 0.5) {
+      m.userData.fall = false;
+      const d = Math.hypot(me.x - m.position.x, me.z - m.position.z);
+      if (ac && d < 8) tone(70, 0.18, 'sine', Math.max(0.03, 0.25 - d * 0.03), -30);
+      if (d < 2.5 && me.alive) shake = Math.max(shake, 0.12);
+    }
+  }
   // 木箱
   if (world.g !== view.g) {
     for (let k = 0; k < W * H; k++) {
+      const kx = k % W, ky = (k / W) | 0, wantD = world.g[k] === '1' && !isWall(kx, ky), dm = view.dwalls[k];
+      if (wantD && !dm) { const m = new THREE.Mesh(boxGeo, wallMat); m.position.set(kx + .5, 4, ky + .5); m.userData.fall = true; scene.add(m); view.dwalls[k] = m; }
+      else if (!wantD && dm) { scene.remove(dm); view.dwalls[k] = null; }
       const wantH = world.g[k] === '3', hm = view.holes[k];
       if (wantH && !hm) { const h = new THREE.Group(); const pit = new THREE.Mesh(holeGeo, holeMat); pit.rotation.x = -Math.PI / 2; pit.position.y = 0.004; h.add(pit); const rim = new THREE.Mesh(rimGeo, rimMat); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.003; h.add(rim); h.position.set(k % W + .5, 0, ((k / W) | 0) + .5); scene.add(h); view.holes[k] = h; }
       else if (!wantH && hm) { scene.remove(hm); view.holes[k] = null; }
@@ -1273,7 +1342,8 @@ function syncView(dt, t) {
   world.slots.forEach((s, i) => {
     if (s.id === myId() && app !== 'title') return;
     let x = s.x, z = s.z, yaw = s.yaw, alive = s.alive;
-    if (!s.bot) { const p = peerPresence(s.id); if (p && typeof p.x === 'number') { x = p.x; z = p.z; yaw = +p.yw || 0; alive = alive && p.a === 1 && p.rd === world.round; } }
+    let jy = 0;
+    if (!s.bot) { const p = peerPresence(s.id); if (p && typeof p.x === 'number') { x = p.x; z = p.z; yaw = +p.yw || 0; jy = Math.max(0, Math.min(2, +p.jy || 0)); alive = alive && p.a === 1 && p.rd === world.round; } }
     if (!alive || world.phase === 'lobby') return;
     live.add(s.id);
     let a = view.avatars.get(s.id); if (!a) { a = makeAvatar(); view.avatars.set(s.id, a); }
@@ -1284,7 +1354,8 @@ function syncView(dt, t) {
     const lf = Math.min(1, dt * 14);
     a.position.x += (x - a.position.x) * lf; a.position.z += (z - a.position.z) * lf;
     let dy = yaw - a.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.rotation.y += dy * lf;
-    a.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.03;
+    a.userData.jy = (a.userData.jy || 0) + (jy - (a.userData.jy || 0)) * Math.min(1, dt * 18);
+    a.position.y = a.userData.jy + (a.userData.jy > 0.02 ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.03);
     // 近くで動いていたら足音
     const mv = Math.hypot(a.position.x - (u.px ?? a.position.x), a.position.z - (u.pz ?? a.position.z)) / Math.max(dt, 0.001);
     u.px = a.position.x; u.pz = a.position.z;
@@ -1448,6 +1519,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); placeBomb(); }
   if (e.code === 'KeyM') { audio(); bgmToggle(); }
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyJ') && !e.repeat) me.jumpReq = true;
   if (e.code === 'Escape' && app === 'adv' && !everLocked) pause();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1485,6 +1557,7 @@ cvs.addEventListener('pointermove', e => { if (e.pointerId !== lookT.id) return;
 const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
 cvs.addEventListener('pointerup', lookEnd); cvs.addEventListener('pointercancel', lookEnd);
 $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); placeBomb(); });
+$('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); me.jumpReq = true; });
 
 // =====================================================================
 // 画面の切り替え
@@ -1580,7 +1653,9 @@ function drawMini(t) {
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (app === 'battle') netTick(dt);
-  bgm.fast = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl < 30);
+  const hurry = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl <= SHRINK_START);
+  if (hurry && !bgm.fast && me.alive) showMsg('ステージがせまくなる！', 1800);
+  bgm.fast = hurry;
   if (app === 'battle' && !hosting && R && R.kick && myId() !== 'me' && R.kick.includes(myId())) { toTitle(); showMsg('ホストに部屋から外されました', 4000); }
   if (!paused && (app === 'adv' || (app === 'battle' && hosting))) tickSim(dt, t);
   if (app === 'adv' || hosting || app === 'title') world = snapshot(); else if (R) world = R;
@@ -1637,8 +1712,8 @@ function frame(now) {
     camera.lookAt(W / 2, 0, H / 2);
     scene.fog.far = 40; scene.fog.near = 20; $('cross').style.opacity = 0;
   } else {
-    scene.fog.far = 14; scene.fog.near = 4; $('cross').style.opacity = me.alive ? 0.7 : 0;
-    let h = 0.55 + Math.sin(me.bob) * 0.025, roll = 0;
+    scene.fog.far = 14 + me.jy * 12; scene.fog.near = 4 + me.jy * 6; $('cross').style.opacity = me.alive ? 0.7 : 0;
+    let h = 0.55 + me.jy + (me.jy ? 0 : Math.sin(me.bob) * 0.025), roll = 0;
     if (!me.alive && me.dieT > 0) { const p = Math.min(1, 1 - Math.max(0, me.dieT - 0.6)); h = 0.55 - 0.42 * p; roll = p * 0.9; }
     shake = Math.max(0, shake - dt * 0.8);
     camera.position.set(me.x + (Math.random() - .5) * shake, h + (Math.random() - .5) * shake, me.z + (Math.random() - .5) * shake);
