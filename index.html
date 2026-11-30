@@ -1721,7 +1721,7 @@ function placeBomb() {
 function die(why) {
   if (!me.alive) return;
   me.alive = false; me.dieT = 1.6;
-  tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.opacity = 0.6;
+  tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.background = '#fff'; $('flash').style.opacity = 0.6;
   // やられた演出：赤くて色のあせた画面に大きな文字、頭の上で星が回る
   const fx = $('deathFx'); $('deathTxt').textContent = why || 'やられた！'; if (!why) $('deathBy').textContent = '';
   fx.hidden = true; void fx.offsetWidth; fx.hidden = false; clearTimeout(die.t); die.t = setTimeout(() => { fx.hidden = true; }, 2600);
@@ -1809,7 +1809,9 @@ function updateMe(dt) {
     if (me.warpLock >= 0 && ckw !== me.warpLock) me.warpLock = -1;
     const jumpWarp = me.warpJump && (wc === 'x' || wc === 'y'); me.warpJump = false;
     if ((wc === 'x' || wc === 'y') && me.alive && me.ride < 0 && (jumpWarp || (me.warpLock < 0 && me.jy === 0 && Math.hypot(me.x - (ckw % W + .5), me.z - (((ckw / W) | 0) + .5)) < 0.35))) {
-      for (let k = 0; k < W * H; k++) if (k !== ckw && world.fl[k] === wc) { me.x = k % W + .5; me.z = ((k / W) | 0) + .5; me.warpLock = k; me.vx = me.vz = 0; tone(900, 0.2, 'sine', 0.1, -600); $('flash').style.opacity = 0.35; break; }
+      for (let k = 0; k < W * H; k++) if (k !== ckw && world.fl[k] === wc) { me.x = k % W + .5; me.z = ((k / W) | 0) + .5; me.warpLock = k; me.vx = me.vz = 0; me.warpFx = 0.7;
+        if (ac) { tone(300, 0.35, 'sine', 0.12, 1400); setTimeout(() => tone(1500, 0.25, 'triangle', 0.07, -900), 180); [1760, 2093, 2637].forEach((f, i) => setTimeout(() => tone(f, 0.08, 'sine', 0.05), 260 + i * 60)); }
+        const fl = $('flash'); fl.style.background = `radial-gradient(circle, rgba(255,255,255,.95) 0%, rgba(${WARP_COL[wc][1]},.85) 45%, rgba(${WARP_COL[wc][1]},.4) 100%)`; fl.style.opacity = 0.95; break; }
     }
   }
   for (const k of [...me.ghost]) if (!corners(me.x, me.z).some(([a, c]) => idx(Math.floor(a), Math.floor(c)) === k)) me.ghost.delete(k);
@@ -1984,7 +1986,19 @@ const convMat = new THREE.MeshBasicMaterial({ map: convTex });
 const beltGeo = new THREE.BoxGeometry(0.98, 0.032, 0.98), beltSideMat = new THREE.MeshLambertMaterial({ color: 0x4a4f5c });
 const railMat = new THREE.MeshBasicMaterial({ map: railTex, transparent: true });
 const warnMat = new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.5, depthWrite: false });
-const warpGeo = new THREE.RingGeometry(0.22, 0.42, 24);
+const warpGeo = new THREE.RingGeometry(0.36, 0.46, 32);
+const WARP_COL = { x: [0x3fe0ff, '63,224,255'], y: [0xff5fd2, '255,95,210'] };
+// うずまきの絵（色ごとに1枚）
+const swirlTex = {}; for (const c in WARP_COL) swirlTex[c] = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), rgb = WARP_COL[c][1];
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, `rgba(${rgb},.85)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.lineCap = 'round';
+  for (let a = 0; a < 3; a++) { g.beginPath(); for (let i = 0; i <= 60; i++) { const t = i / 60, r = 6 + t * 54, th = a * 2.094 + t * 5.5; const px = 64 + Math.cos(th) * r, py = 64 + Math.sin(th) * r; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 5; g.stroke(); }
+  return new THREE.CanvasTexture(cv);
+})();
+const beamTex = (() => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); })();
+const discGeo = new THREE.CircleGeometry(0.42, 32), beamGeo = new THREE.CylinderGeometry(0.34, 0.4, 1.5, 24, 1, true), sparkGeo = new THREE.SphereGeometry(0.035, 6, 4);
 const cartBodyMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), cartRimMat = new THREE.MeshLambertMaterial({ color: 0x5c6677 });
 // 高台：石だたみの上面＋レンガの側面。階段は3段
 const plateauTopMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => {
@@ -1999,7 +2013,7 @@ const plateauSideMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => {
 const stairMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => { g.fillStyle = '#e6cf98'; g.fillRect(0, 0, s, s); g.fillStyle = '#b8955a'; g.fillRect(0, 0, s, 5); g.fillRect(0, s - 5, s, 5); }) });
 function buildFloor(fl) {
   if (view.floorG) scene.remove(view.floorG);
-  const grp = new THREE.Group(); view.convMeshes = []; view.warpMeshes = []; view.warnMeshes = [];
+  const grp = new THREE.Group(); view.convMeshes = []; view.warpMeshes = []; view.warnMeshes = []; view.warpFx = [];
   for (let k = 0; k < W * H; k++) {
     const c = fl[k]; if (c === '.') continue;
     const x = k % W + .5, z = ((k / W) | 0) + .5;
@@ -2010,7 +2024,14 @@ function buildFloor(fl) {
       const base = new THREE.Mesh(beltGeo, beltSideMat); base.position.set(x, 0.016, z); grp.add(base);
       view.convMeshes.push(add(convMat, 0.034, rot));
     }
-    else if (c === 'x' || c === 'y') { const m = new THREE.Mesh(warpGeo, new THREE.MeshBasicMaterial({ color: c === 'x' ? 0x3fe0ff : 0xff5fd2, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); grp.add(m); view.warpMeshes.push(m); }
+    else if (c === 'x' || c === 'y') {
+      const col = WARP_COL[c][0], add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+      const ring = new THREE.Mesh(warpGeo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.022, z); grp.add(ring);
+      const disc = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: swirlTex[c], ...add })); disc.rotation.x = -Math.PI / 2; disc.position.set(x, 0.026, z); grp.add(disc); view.warpMeshes.push(disc);
+      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: beamTex, color: col, opacity: 0.55, ...add })); beam.position.set(x, 0.75, z); grp.add(beam);
+      const sparks = []; for (let i = 0; i < 7; i++) { const sp = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.userData = { a: Math.random() * 6.28, r: 0.15 + Math.random() * 0.22, ph: Math.random() }; grp.add(sp); sparks.push(sp); }
+      view.warpFx.push({ beam, sparks, x, z });
+    }
     else if (c === 't') {
       const kx = k % W, ky = (k / W) | 0;
       const horiz = isRail(kx - 1, ky) || isRail(kx + 1, ky), vert = isRail(kx, ky - 1) || isRail(kx, ky + 1);
@@ -2065,7 +2086,11 @@ function syncStage(dt, t) {
   convMat.color.setHex(world.beltWarn && Math.sin(t * 16) > 0 ? 0xff5040 : 0xffffff);
   if (world.beltWarn && !view.beltWarned && app === 'battle' && me.alive) showNotice('ベルトの向きが変わる', 1600);
   view.beltWarned = !!world.beltWarn;
-  for (const m of view.warpMeshes) m.rotation.z += dt * 2;
+  for (const m of view.warpMeshes) m.rotation.z += dt * 3.5;
+  for (const f of view.warpFx || []) {
+    f.beam.material.opacity = 0.35 + Math.sin(t * 4 + f.x) * 0.15; f.beam.scale.set(1 + Math.sin(t * 6) * 0.04, 1, 1 + Math.sin(t * 6) * 0.04);
+    for (const sp of f.sparks) { const u = sp.userData, h = (t * 0.6 + u.ph) % 1; sp.position.set(f.x + Math.cos(u.a + t * 2) * u.r, 0.05 + h * 1.4, f.z + Math.sin(u.a + t * 2) * u.r); sp.material.opacity = 1 - h; }
+  }
   warnMat.opacity = 0.25 + Math.abs(Math.sin(t * 8)) * 0.45;
   const ws = world.carts || [];
   view.cartP.length = ws.length;
@@ -2996,6 +3021,9 @@ function frame(now) {
     const sk = shake * (SET.calm ? 0.35 : 1);
     camera.position.set(me.x + (Math.random() - .5) * sk, h + (Math.random() - .5) * sk, me.z + (Math.random() - .5) * sk);
     camera.rotation.set(me.pitch, me.yaw, roll);
+    me.warpFx = Math.max(0, (me.warpFx || 0) - dt);
+    const wantFov = 75 + Math.sin(Math.min(1, me.warpFx / 0.7) * Math.PI) * 45;
+    if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
   }
   lamp.position.set(me.x, 1.2, me.z);
   renderer.render(scene, camera);
