@@ -28,7 +28,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #wrap{position:fixed;inset:0;}
 #wrap canvas{display:block;width:100%;height:100%;touch-action:none;}
 .hud{position:fixed;pointer-events:none;font-variant-numeric:tabular-nums;}
-#topL{top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;max-width:58vw;}
+#topL{top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;max-width:calc(50vw - 130px);}
+@media (max-width:520px){#topL{max-width:58vw;}}
 #stats{display:flex;gap:8px;flex-wrap:wrap;}
 .chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;display:flex;gap:6px;align-items:baseline;}
 .chip b{font-family:var(--display);font-weight:400;font-size:17px;color:var(--accent);}
@@ -86,6 +87,15 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #hitMark.on{animation:hm .45s ease-out;}
 @keyframes hm{0%{opacity:1;transform:scale(1.6)}100%{opacity:0;transform:scale(.9)}}
 @media (prefers-reduced-motion:reduce){#killPop .kmain,#killPop .ksub,#killPop .rays,#killPop i{animation-duration:.01s}}
+#timer{left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:baseline;gap:8px;background:var(--panel);border:2px solid rgba(255,255,255,.18);border-radius:10px;padding:4px 16px 6px;}
+#timer span{font-size:13px;font-weight:700;color:var(--muted);}
+#timer b{font-family:var(--display);font-weight:400;font-size:clamp(30px,5vw,44px);line-height:1;color:var(--fg);font-variant-numeric:tabular-nums;letter-spacing:.04em;}
+#timer.hurry{border-color:var(--danger);background:rgba(70,10,10,.85);}
+#timer.hurry b{color:#ff6a50;animation:tbeat 1s ease-in-out infinite;}
+#timer.last b{font-size:clamp(38px,6.5vw,58px);animation-duration:.5s;}
+@keyframes tbeat{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(1)}}
+@media (max-width:520px){#timer{top:calc(56px + env(safe-area-inset-top,0px));}}
+@media (prefers-reduced-motion:reduce){#timer b{animation:none!important}}
 #notice{left:0;right:0;top:64%;text-align:center;font-weight:700;font-size:clamp(14px,2.4vw,18px);color:var(--fg);text-shadow:0 2px 0 #000,0 0 8px #000;opacity:0;transition:opacity .25s;padding:0 16px;}
 #notice.kill{font-family:var(--display);font-weight:400;font-size:clamp(22px,4vw,32px);color:var(--accent);top:58%;}
 #msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
@@ -176,6 +186,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="hud" id="msg"></div>
 <div class="hud" id="feed" aria-live="polite"></div>
 <div class="hud" id="notice"></div>
+<div class="hud" id="timer" hidden><span>残り</span><b id="timerNum">2:00</b></div>
 <div class="hud" id="killPop"></div>
 <div class="hud" id="hitMark"></div>
 <div class="hud" id="hint"></div>
@@ -2108,7 +2119,9 @@ function updateHud() {
     $('board').hidden = true;
   } else if (app === 'battle') {
     const tl = Math.ceil(world.tl || 0), tTxt = world.timeLimit > 0 ? Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0') : 'なし';
-    $('stats').innerHTML = chip('残り', tTxt) + (roomNo && netState !== 'off' ? chip('部屋', roomNo) : '') + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
+    const tmEl = $('timer'); tmEl.hidden = !(world.timeLimit > 0 && world.phase !== 'lobby');
+    if (!tmEl.hidden) { $('timerNum').textContent = tTxt; tmEl.className = 'hud' + (tl <= 30 ? ' hurry' : '') + (tl <= 10 ? ' last' : ''); }
+    $('stats').innerHTML = (roomNo && netState !== 'off' ? chip('部屋', roomNo) : '') + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
     const b = $('board'); b.hidden = world.phase === 'lobby' || !world.slots.length; b.textContent = '';
     world.slots.forEach((s, i) => {
       const p = s.bot ? null : peerPresence(s.id);
@@ -2119,7 +2132,7 @@ function updateHud() {
       b.append(dot, nm, w);
     });
     showEvents();
-  } else { $('stats').innerHTML = ''; $('board').hidden = true; }
+  } else { $('stats').innerHTML = ''; $('board').hidden = true; $('timer').hidden = true; }
 }
 function renderLobby() {
   const ov = $('lobbyOv'); if (ov.hidden) return;
