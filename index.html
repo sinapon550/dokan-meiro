@@ -96,6 +96,9 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 .plist .tag{font-size:11px;color:var(--muted);}
 .plist .w{color:var(--accent);font-variant-numeric:tabular-nums;}
 .status{font-size:12px;color:var(--muted);margin:0 0 14px;}
+#roomBig{display:flex;align-items:baseline;gap:12px;background:#121825;border:2px solid var(--accent);border-radius:10px;padding:8px 16px;margin:0 0 14px;width:max-content;max-width:100%;}
+#roomBig span{font-size:14px;color:var(--muted);font-weight:700;}
+#roomBig b{font-family:var(--display);font-weight:400;font-size:clamp(34px,9vw,52px);letter-spacing:.12em;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums;}
 #touch{display:none;}
 .touch #touch{display:block;}
 #joy{position:fixed;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);}
@@ -196,6 +199,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 <div class="overlay" id="lobbyOv" hidden>
   <div class="card">
     <h2 id="lobbyTitle">対戦ロビー</h2>
+    <div id="roomBig" hidden><span>部屋番号</span><b id="roomBigNo">----</b></div>
     <div class="row">
       <label class="f" for="roomIn">合言葉（同じ合言葉を入れた人だけが同じ部屋に入れます）<input type="text" id="roomIn" maxlength="24" autocomplete="off"></label>
       <button class="sec" id="roomBtn" type="button" style="align-self:flex-end">この合言葉で入る</button>
@@ -1868,7 +1872,7 @@ function updateHud() {
     $('board').hidden = true;
   } else if (app === 'battle') {
     const tl = Math.ceil(world.tl || 0), tTxt = world.timeLimit > 0 ? Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0') : 'なし';
-    $('stats').innerHTML = chip('残り', tTxt) + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
+    $('stats').innerHTML = chip('残り', tTxt) + (roomNo && netState !== 'off' ? chip('部屋', roomNo) : '') + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
     const b = $('board'); b.hidden = world.phase === 'lobby' || !world.slots.length; b.textContent = '';
     world.slots.forEach((s, i) => {
       const p = s.bot ? null : peerPresence(s.id);
@@ -1886,6 +1890,7 @@ function renderLobby() {
   const botN = hosting ? G.botN : (R ? R.botN : 3);
   const nb = Math.min(botN, 8 - Math.min(8, humans.length));
   const hostId = hosting ? myId() : (others().find(p => p.presence.w) || {}).peer;
+  $('roomBig').hidden = !roomNo || netState === 'off'; $('roomBigNo').textContent = roomNo || '----';
   const st = $('netStatus');
   if (netState === 'off') st.textContent = 'ネットにつながっていないので、CPUとの対戦だけできます。';
   else if (netState === 'joining') st.textContent = '部屋に入っています…';
