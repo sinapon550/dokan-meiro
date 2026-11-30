@@ -94,7 +94,15 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #siTitle{font-family:var(--display);font-weight:400;font-size:clamp(52px,11vw,110px);line-height:1;white-space:nowrap;
   background:linear-gradient(90deg,#ff5a4d,#ffd23f,#3fd47f,#4dc4ff,#b06cff,#ff7ac8,#ff5a4d);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
   -webkit-text-stroke:3px #2a1200;filter:drop-shadow(0 6px 0 #000) drop-shadow(0 0 26px rgba(255,220,90,.75));animation:ppop .7s cubic-bezier(.2,1.7,.4,1) both, rainbow 1s linear infinite, siout .4s 2.1s ease-in forwards;}
-#overTitle{font-family:var(--display);font-weight:400;font-size:clamp(34px,8.5vw,72px);line-height:1;margin:0 0 10px;white-space:nowrap;
+#msg.count{font-size:clamp(80px,18vw,170px);-webkit-text-stroke:4px #000;text-shadow:0 8px 0 #000;}
+#msg.c3{color:#ff5a4d}#msg.c2{color:#ffd23f}#msg.c1{color:#3fd47f}
+#msg.cgo{font-size:clamp(56px,12vw,120px);background:linear-gradient(90deg,#ff5a4d,#ffd23f,#3fd47f,#4dc4ff,#b06cff,#ff7ac8,#ff5a4d);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:3px #2a1200;animation:rainbow .8s linear infinite;}
+#msg.pop{animation:cpop .5s cubic-bezier(.2,1.8,.4,1) both;}
+#msg.cgo.pop{animation:cpop .5s cubic-bezier(.2,1.8,.4,1) both, rainbow .8s linear infinite;}
+@keyframes cpop{0%{transform:scale(2.6);opacity:0}100%{transform:scale(1);opacity:1}}
+#overTitle span{display:block;white-space:nowrap;}
+#overTitle span:nth-child(2){font-size:1.15em;}
+#overTitle{font-family:var(--display);font-weight:400;font-size:clamp(40px,9vw,76px);line-height:1.02;margin:0 0 12px;
   background:linear-gradient(180deg,#ff9de0 0%,#ff3d7a 50%,#8a1fd1 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:3px #2a0012;
   filter:drop-shadow(0 6px 0 #000);animation:godrop .9s cubic-bezier(.2,1.6,.35,1) both, pwob 1.4s 1s ease-in-out infinite;}
 @keyframes godrop{0%{transform:translateY(-200px) rotate(-12deg);opacity:0}100%{transform:none;opacity:1}}
@@ -402,7 +410,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 
 <div class="overlay" id="overOv" hidden>
   <div class="card" style="text-align:center">
-    <h2 id="overTitle">ゲームオーバー</h2>
+    <h2 id="overTitle"><span>ゲーム</span><span>オーバー</span></h2>
     <div id="overXpBox"><span>とったXP</span><b id="overXp">0</b></div>
     <p id="overBest" hidden>じこベスト こうしん！</p>
     <p class="sub" id="overSub"></p>
@@ -706,7 +714,7 @@ function playDefeat() {
   jingleEnd = t0 + 2.5;
 }
 function bgmTargetVol() {
-  const base = 0.14 * SET.vol;
+  const base = (app === 'battle' && world && world.phase === 'play' ? 0.22 : 0.14) * SET.vol;
   if (!ac) return base;
   const watching = !me.alive && (app === 'adv' || (app === 'battle' && world && world.phase === 'play'));
   if (ac.currentTime < jingleEnd) return 0;
@@ -1256,7 +1264,7 @@ function updateEnemies(dt, t) {
     if (!e.hop && G.flames.has(idx(Math.floor(e.x), Math.floor(e.z))) && e.inv <= 0) {
       e.hp = (e.hp || 1) - 1;
       if (e.hp > 0) { e.inv = 1.0; showNotice(T.name + 'のヘルメットがこわれた！', 1100); if (ac) tone(1200, 0.12, 'square', 0.08, -600); }
-      else { e.dead = 0.35; G.score += T.xp; enemyPop(e.x, e.z, G.enemies.filter(o => !o.dead).length, T); }
+      else { e.dead = 0.35; G.score += T.xp; G.defeated = (G.defeated || 0) + 1; enemyPop(e.x, e.z, G.enemies.filter(o => !o.dead).length, T); }
     }
   }
   if (G.phase === 'play' && G.enemies.length && G.enemies.every(e => e.dead)) {
@@ -1676,10 +1684,18 @@ function die(why) {
 let msgTO = 0, noticeTO = 0;
 // ステージの案内やキルは小さめに、真ん中より下へ
 function showNotice(t, ms, cls) { const n = $('notice'); n.textContent = t; n.className = 'hud' + (cls ? ' ' + cls : ''); n.style.opacity = 1; clearTimeout(noticeTO); noticeTO = setTimeout(() => { n.style.opacity = 0; }, ms || 1500); }
-function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
+// カウントダウンの数字：色付きで弾む（3赤・2黄・1緑・スタート虹）
+function showCount(n) {
+  const m = $('msg'); m.textContent = n; m.className = 'hud count c' + n; void m.offsetWidth; m.className = 'hud count c' + n + ' pop'; m.style.opacity = 1;
+  clearTimeout(msgTO);
+  if (ac) tone(n === 'go' ? 1047 : 523, n === 'go' ? 0.35 : 0.12, 'square', 0.12, n === 'go' ? 300 : 0);
+  if (n === 'go') { m.textContent = 'スタート！'; msgTO = setTimeout(() => { m.style.opacity = 0; m.className = 'hud'; }, 800); }
+}
+function showMsg(t, ms) { $('msg').className = 'hud'; $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 function onNewRound() {
   $('deathFx').hidden = true;
+  if (app === 'battle') showRoundIntro(world.round, world.stageKind | 0);
   me.round = world.round; me.pending = []; me.ghost.clear(); me.gotSet.clear(); me.got = []; me.dieT = 0; me.seen = new Uint8Array(W * H); me.ghostCool = 0; me.vx = 0; me.vz = 0; me.warpLock = -1; me.ride = -1; me.rideCool = 0;
   const s = world.slots.find(s => s.id === myId());
   if (app === 'battle') { me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false; }
@@ -2298,14 +2314,14 @@ function drawStagePreview(kind) {
 function loadAdvRank() { try { const a = JSON.parse(localStorage.getItem('dokan-advrank') || '[]'); return Array.isArray(a) ? a.filter(r => r && typeof r.xp === 'number').slice(0, 10) : []; } catch (e) { return []; } }
 function renderRank(el, list, hiIdx) {
   el.textContent = '';
-  list.forEach((r, i) => { const li = document.createElement('li'); if (i === hiIdx) li.className = 'me'; const n = document.createElement('b'); n.textContent = (i + 1) + '位'; const nm = document.createElement('span'); nm.textContent = (clean(r.name) || 'あなた') + '　ステージ' + (r.stage | 0); const xp = document.createElement('span'); xp.className = 'xp'; xp.textContent = (r.xp | 0) + ' XP'; li.append(n, nm, xp); el.append(li); });
+  list.forEach((r, i) => { const li = document.createElement('li'); if (i === hiIdx) li.className = 'me'; const n = document.createElement('b'); n.textContent = (i + 1) + '位'; const nm = document.createElement('span'); nm.textContent = (clean(r.name) || 'あなた') + '　ステージ' + (r.stage | 0) + (r.kills != null ? '・' + (r.kills | 0) + '匹' : ''); const xp = document.createElement('span'); xp.className = 'xp'; xp.textContent = (r.xp | 0) + ' XP'; li.append(n, nm, xp); el.append(li); });
 }
 function showGameOver() {
-  const list = loadAdvRank(), entry = { xp: G.score | 0, stage: G.stage | 0, name: myName || 'あなた', at: Date.now() };
+  const list = loadAdvRank(), entry = { xp: G.score | 0, stage: G.stage | 0, kills: G.defeated | 0, name: myName || 'あなた', at: Date.now() };
   const best = !list.length || entry.xp > list[0].xp;
   list.push(entry); list.sort((a, b) => b.xp - a.xp); const top = list.slice(0, 10), pos = top.indexOf(entry);
   try { localStorage.setItem('dokan-advrank', JSON.stringify(top)); } catch (e) {}
-  $('overSub').textContent = `ステージ ${G.stage} まで進んだ！` + (pos >= 0 ? `　ランキング ${pos + 1}位` : '');
+  $('overSub').textContent = `ステージ ${G.stage} まで進んで、ふわふわを ${G.defeated | 0}匹 たおした！` + (pos >= 0 ? `　ランキング ${pos + 1}位` : '');
   $('overBest').hidden = !best || entry.xp <= 0;
   renderRank($('overRank'), top.slice(0, 5), pos < 5 ? pos : -1);
   $('overOv').hidden = false;
@@ -2317,6 +2333,14 @@ function showGameOver() {
   renderTitleRank();
 }
 function renderTitleRank() { const list = loadAdvRank(); $('titleRankBox').hidden = !list.length; renderRank($('titleRank'), list.slice(0, 5), -1); }
+// ---- 対戦のラウンド開始：虹色の「ラウンドN」とステージ名 ----
+function showRoundIntro(rd, kind) {
+  const box = $('stageIntro'); $('siTitle').textContent = 'ラウンド ' + rd;
+  $('siKind').textContent = STAGE_NAMES[kind] + 'のステージ！'; $('siNew').hidden = true;
+  box.hidden = true; void box.offsetWidth; box.hidden = false;
+  clearTimeout(showStageIntro.t); showStageIntro.t = setTimeout(() => { box.hidden = true; }, 2300);
+  if (ac) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.1, 'square', 0.08), i * 60));
+}
 // ---- 新しいステージの演出：虹色のステージ番号＋新しいふわふわの紹介 ----
 function showStageIntro(st) {
   const box = $('stageIntro'); $('siTitle').textContent = 'ステージ ' + st;
@@ -2446,7 +2470,7 @@ function updateHud() {
   const spd = (me.speed / 3).toFixed(1);
   if (app === 'adv') {
     { const left = G.enemies.filter(e => !e.dead).length, tmEl = $('timer'); tmEl.hidden = false; tmEl.querySelector('span').textContent = 'のこりのふわふわ'; $('timerNum').textContent = left + '匹'; tmEl.className = 'hud' + (left <= 1 ? ' hurry' : ''); }
-    $('stats').innerHTML = chip('ステージ', G.stage) + chip('残機', G.lives) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('XP', G.score);
+    $('stats').innerHTML = chip('たおした', (G.defeated || 0) + '匹') + chip('ステージ', G.stage) + chip('残機', G.lives) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('XP', G.score);
     $('board').hidden = true;
   } else if (app === 'battle') {
     const tl = Math.ceil(world.tl || 0), tTxt = world.timeLimit > 0 ? Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0') : 'なし';
@@ -2775,8 +2799,8 @@ function frame(now) {
       lastPhase = world.phase;
     }
     if (app === 'adv' && world.round !== lastRound) { lastRound = world.round; showStageIntro(G.stage); }
-    if (app === 'battle' && world.phase === 'play' && world.cd > 0 && me.round === world.round) { const n = Math.ceil(world.cd); if ($('msg').textContent !== String(n)) showMsg(String(n)); }
-    else if (app === 'battle' && world.phase === 'play' && /^[0-9]$/.test($('msg').textContent)) { showMsg('スタート！', 700); tone(660, 0.12); }
+    if (app === 'battle' && world.phase === 'play' && world.cd > 0 && me.round === world.round) { const n = Math.ceil(world.cd); if ($('msg').textContent !== String(n)) showCount(String(n)); }
+    else if (app === 'battle' && world.phase === 'play' && /^[0-9]$/.test($('msg').textContent)) showCount('go');
     // 冒険でやられた後
     if (app === 'adv' && !me.alive && me.dieT > 0) {
       me.dieT -= dt;
