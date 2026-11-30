@@ -55,6 +55,11 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 @keyframes tbob{50%{transform:translateY(-6px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){#trophy svg{animation:none}}
 #msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
+#keyGuide{left:max(16px,env(safe-area-inset-left,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--fg);}
+#keyGuide span{display:flex;align-items:center;gap:4px;}
+#keyGuide kbd{font-size:11px;padding:0 5px;}
+.touch #keyGuide{display:none!important;}
+@media (max-height:520px){#keyGuide{display:none!important;}}
 #hint{left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--muted);padding:0 16px;}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.84);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-y:auto;}
 .card{max-width:540px;width:100%;padding-block:24px;margin:auto 0;}
@@ -124,6 +129,14 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 </div>
 <div class="hud" id="msg"></div>
 <div class="hud" id="hint"></div>
+<div class="hud" id="keyGuide" hidden>
+  <span><kbd>W A S D</kbd>歩く</span>
+  <span><kbd>マウス</kbd>見まわす</span>
+  <span><kbd>クリック</kbd><kbd>Space</kbd>爆弾</span>
+  <span><kbd>Shift</kbd><kbd>J</kbd>ジャンプ</span>
+  <span><kbd>M</kbd>BGM</span>
+  <span><kbd>Esc</kbd>マウスを離す</span>
+</div>
 
 <div id="touch">
   <div id="joy"><div id="knob"></div></div>
@@ -1723,6 +1736,7 @@ function frame(now) {
   renderer.render(scene, camera);
   const showOh = app !== 'title' && !overhead && world && world.phase !== 'lobby';
   $('ohFrame').hidden = !showOh;
+  $('keyGuide').hidden = !(app === 'adv' || (app === 'battle' && world && world.phase !== 'lobby'));
   if (showOh) renderOverhead();
   if (world) drawMini(t);
   hudT -= dt; if (hudT <= 0) { hudT = 0.2; updateHud(); renderLobby(); }
