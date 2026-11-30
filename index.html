@@ -37,6 +37,13 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em;}
 #board .out{opacity:.35;text-decoration:line-through;}
 #board .w{color:var(--accent);}
+#feed{right:max(16px,env(safe-area-inset-right,0px));top:calc(330px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
+#feed div{display:flex;align-items:center;gap:6px;background:rgba(60,10,10,.82);border:1px solid rgba(255,90,70,.5);border-radius:6px;padding:5px 10px;font-size:13px;color:var(--fg);transition:opacity .5s;animation:feedin .25s ease-out;}
+#feed div.gone{opacity:0;}
+#feed .dot{width:10px;height:10px;border-radius:50%;}
+#feed b{font-weight:700;}
+@keyframes feedin{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+@media (max-width:520px){#feed{top:calc(260px + env(safe-area-inset-top,0px));}#feed div{font-size:11px;}}
 #mini{top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;}
 #mini canvas{display:block;width:150px;height:130px;image-rendering:pixelated;}
 #ohFrame{width:150px;height:130px;margin-top:6px;border-radius:4px;outline:1px solid var(--line);}
@@ -138,6 +145,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
   <span id="trophyTxt"></span>
 </div>
 <div class="hud" id="msg"></div>
+<div class="hud" id="feed" aria-live="polite"></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="keyGuide" hidden>
   <span><kbd>W A S D</kbd>歩く</span>
@@ -1624,6 +1632,7 @@ function shrinkWarnCells() {
   return SHRINK_ORDER.slice(si, si + n).filter(([x, y]) => world.g[idx(x, y)] !== '1');
 }
 const shrinkWarnGeo = new THREE.BoxGeometry(0.96, 0.02, 0.96);
+const reachGeo = new THREE.PlaneGeometry(0.9, 0.9);
 function syncShrinkWarn(t) {
   const cells = shrinkWarnCells();
   view.sdWarn = view.sdWarn || [];
@@ -1722,6 +1731,25 @@ function syncView(dt, t) {
     const lb = cpb ? 1 : Math.min(1, dt * 14); v.m.position.x += (tx - v.m.position.x) * lb; v.m.position.z += (tz - v.m.position.z) * lb; v.m.position.y = cpb ? 0.62 : 0.3; v.x = b.x; v.y = b.y;
     const pulse = 1 + Math.sin(t * (b.t < 0.8 ? 30 : 10)) * 0.07; v.body.scale.set(pulse, pulse, pulse);
     v.fuse.material.color.setHex(Math.sin(t * 20) > 0 ? 0xffd040 : 0xff5020);
+  }
+  // 爆風が届く範囲を床にうすく出す（爆発が近いほど濃く）
+  {
+    const reach = new Map();
+    for (const b of world.bombs) {
+      const k0 = Math.max(0, Math.min(1, 1 - b.t / 2.6));
+      for (const [x, y] of wBlast(b)) { const k = idx(x, y); reach.set(k, Math.max(reach.get(k) || 0, k0)); }
+    }
+    view.reach = view.reach || [];
+    let i = 0;
+    for (const [k, k0] of reach) {
+      let m = view.reach[i];
+      if (!m) { m = new THREE.Mesh(reachGeo, new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; scene.add(m); view.reach.push(m); }
+      m.visible = true; m.position.set(k % W + .5, 0.055, ((k / W) | 0) + .5);
+      m.material.opacity = 0.1 + k0 * 0.35;
+      m.material.color.setHSL(0.08 - k0 * 0.07, 1, 0.5);
+      i++;
+    }
+    for (; i < view.reach.length; i++) view.reach[i].visible = false;
   }
   for (const [id, v] of view.bombs) if (!seen.has(id)) {
     scene.remove(v.m); view.bombs.delete(id);
@@ -1860,6 +1888,17 @@ function stars(wins, ft) {
   if (ft > 0) return '★'.repeat(Math.min(wins, ft)) + '☆'.repeat(Math.max(0, ft - wins));
   return wins ? '★'.repeat(Math.min(wins, 10)) + (wins > 10 ? '+' + (wins - 10) : '') : '―';
 }
+// ---- やられた人のお知らせ（右側に出て、5秒で消える）----
+const feedAlive = new Map();
+function addFeed(name, color) {
+  const box = $('feed'), row = document.createElement('div');
+  const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = color;
+  const nm = document.createElement('b'); nm.textContent = name;
+  const tx = document.createElement('span'); tx.textContent = 'がやられた';
+  row.append(dot, nm, tx); box.prepend(row);
+  while (box.children.length > 5) box.lastChild.remove();
+  setTimeout(() => row.classList.add('gone'), 4500); setTimeout(() => row.remove(), 5000);
+}
 function chip(label, val) { return `<div class="chip">${label} <b>${val}</b></div>`; }
 let hudT = 0, lastPhase = '', lastRound = -1;
 function updateHud() {
@@ -1881,6 +1920,12 @@ function updateHud() {
       const nm = document.createElement('span'); nm.className = 'nm' + (alive ? '' : ' out'); nm.textContent = s.id === myId() ? meLabel() : s.name;
       const w = document.createElement('span'); w.className = 'w'; w.textContent = stars(s.wins, world.firstTo);
       b.append(dot, nm, w);
+      // やられた人を右に流す
+      const key = world.round + ':' + s.id;
+      if (world.phase === 'play' && world.cd <= 0) {
+        if (feedAlive.get(key) === true && !alive) addFeed(s.id === myId() ? 'あなた' : s.name, slotColor(i));
+        feedAlive.set(key, alive);
+      }
     });
   } else { $('stats').innerHTML = ''; $('board').hidden = true; }
 }
