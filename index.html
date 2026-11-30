@@ -209,6 +209,8 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 #roomBig span{font-size:14px;color:var(--muted);font-weight:700;}
 #roomBig b{font-family:var(--display);font-weight:400;font-size:clamp(34px,9vw,52px);letter-spacing:.12em;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums;}
 #touch{display:none;}
+.touch body,.touch #touch,.touch .hud,.touch button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.touch input{-webkit-user-select:text;user-select:text;}
 .touch #touch{display:block;}
 #joy{position:fixed;left:0;bottom:0;width:42vw;height:62vh;touch-action:none;}
 #joyBase{position:absolute;left:max(24px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:140px;height:140px;margin:0;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);pointer-events:none;}
@@ -305,6 +307,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <label class="f" for="volIn1">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn1" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn1">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn1" min="20" max="300" step="10"></label>
       <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
+      <button class="sec kanab" type="button" style="align-self:flex-end">ひらがな オフ</button>
     </div>
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
@@ -396,6 +399,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <label class="f" for="volIn2">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn2" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn2">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn2" min="20" max="300" step="10"></label>
       <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
+      <button class="sec kanab" type="button" style="align-self:flex-end">ひらがな オフ</button>
     </div>
   </div>
 </div>
@@ -411,6 +415,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <label class="f" for="volIn3">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn3" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn3">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn3" min="20" max="300" step="10"></label>
       <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
+      <button class="sec kanab" type="button" style="align-self:flex-end">ひらがな オフ</button>
     </div>
     <div class="row">
       <button class="go" id="resumeBtn" type="button">つづける</button>
@@ -1824,10 +1829,11 @@ function updateMe(dt) {
     itemSound(type);
     showMsg({ fire: '🔥 ばくふう のびた！', bomb: '💣 ばくだん +1', speed: '👟 あしが はやくなった', kick: '🦶 キックできる！', heart: '❤️ のこり +1！' }[type], 900);
   }
-  if (world.f[ck] !== '0' && world.phase !== 'lobby') { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
+  me.inv = Math.max(0, (me.inv || 0) - dt);
+  if (world.f[ck] !== '0' && world.phase !== 'lobby' && !(me.inv > 0)) { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
   if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
   if (world.g[ck] === '3' && me.jy === 0 && world.phase !== 'lobby') die('穴に落ちた！');
-  if (app === 'adv') for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
+  if (app === 'adv' && !(me.inv > 0)) for (const e of world.en) if (!e.dead && Math.hypot(e.x - me.x, e.z - me.z) < 0.55) die();
 }
 // ---- 観戦中に爆弾を置く ----
 function isGhost() { return app === 'battle' && world && world.phase === 'play' && !me.alive && me.dieT <= 0 && me.round === world.round && mySlotIdx() >= 0; }
@@ -1865,7 +1871,7 @@ function updateGhostUI(dt) {
     ghostMark.position.set(x + .5, 0.07 + liftAt(x + .5, y + .5), y + .5); ghostMark.material.color.setHex(ok ? 0x40ff80 : 0x888888);
   }
   if (g) $('hint').textContent = me.ghostCool > 0 ? `観戦中：つぎの爆弾まで あと${Math.ceil(me.ghostCool)}秒` : '観戦中：クリック（タップ）した場所に小さな爆弾を置けます（10秒に1回・生きている人の2マス以内は不可）';
-  else if ($('hint').textContent.startsWith('観戦中')) $('hint').textContent = '';
+  else if (/^(観戦中|かんせんちゅう)/.test($('hint').textContent)) $('hint').textContent = '';
   // 観戦が始まったらマウスを自由にする
   if (g && locked() && document.exitPointerLock) document.exitPointerLock();
 }
@@ -2676,7 +2682,7 @@ addEventListener('mouseup', () => { dragging = false; });
 cvs.addEventListener('mousemove', e => { ghostHover = isGhost() ? cellAtScreen(e.clientX, e.clientY) : null; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
 // ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
-const SET = { vol: 0.5, sens: 1, calm: true, lv: 1 };
+const SET = { vol: 0.5, sens: 1, calm: true, lv: 1, kana: false };
 // ひとりで冒険のむずかしさ：残機・ふわふわの速さと数・もらえるXP
 const ADV_LV = [
   { name: 'やさしい', lives: 5, spd: 0.75, more: -1, xp: 0.6 },
@@ -2684,13 +2690,42 @@ const ADV_LV = [
   { name: 'むずかしい', lives: 2, spd: 1.25, more: 2, xp: 1.5 },
 ];
 const advLv = () => ADV_LV[SET.lv] || ADV_LV[1];
-try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; if (typeof o.calm === 'boolean') SET.calm = o.calm; if (o.lv === 0 || o.lv === 1 || o.lv === 2) SET.lv = o.lv; } catch (e) {}
+try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; if (typeof o.calm === 'boolean') SET.calm = o.calm; if (o.lv === 0 || o.lv === 1 || o.lv === 2) SET.lv = o.lv; if (typeof o.kana === 'boolean') SET.kana = o.kana; } catch (e) {}
+// ---- ひらがなモード：画面に出る漢字をひらがなにする（文字が変わるたびに見張って直す）----
+const KANA = {"一時停止": "いちじていし", "時間切れ": "じかんぎれ", "制限時間": "せいげんじかん", "部屋番号": "へやばんごう", "一人称": "いちにんしょう", "観戦中": "かんせんちゅう", "準備中": "じゅんびちゅう", "個人戦": "こじんせん", "全画面": "ぜんがめん", "分かれ": "わかれ", "見分け": "みわけ", "本勝負": "ほんしょうぶ", "一回": "いっかい", "以上": "いじょう", "右上": "みぎうえ", "不可": "だめ", "観戦": "かんせん", "準備": "じゅんび", "人目": "にんめ", "以内": "いない", "優勝": "ゆうしょう", "全員": "ぜんいん", "冒険": "ぼうけん", "分け": "わけ", "自分": "じぶん", "切り": "きり", "時間": "じかん", "勝利": "しょうり", "勝負": "しょうぶ", "十字": "じゅうじ", "反対": "はんたい", "名前": "なまえ", "回線": "かいせん", "毎回": "まいかい", "地図": "ちず", "場所": "ばしょ", "変更": "へんこう", "外す": "はずす", "外せ": "はずせ", "外さ": "はずさ", "外部": "がいぶ", "対戦": "たいせん", "小屋": "こや", "感度": "かんど", "戦い": "たたかい", "数字": "すうじ", "曲が": "まが", "木箱": "きばこ", "残機": "ざんき", "爆弾": "ばくだん", "爆風": "ばくふう", "環境": "かんきょう", "画面": "がめん", "目線": "めせん", "直接": "ちょくせつ", "見学": "けんがく", "見本": "みほん", "視点": "してん", "試合": "しあい", "迷路": "めいろ", "部屋": "へや", "階段": "かいだん", "音量": "おんりょう", "高台": "たかだい", "一人": "ひとり", "速さ": "はやさ", "上": "うえ", "下": "した", "中": "なか", "乗": "の", "人": "ひと", "伝": "つた", "位": "い", "作": "つく", "使": "つか", "倍": "ばい", "先": "さき", "入": "はい", "同": "おな", "出": "で", "分": "ぶん", "切": "き", "別": "べつ", "動": "うご", "勝": "か", "友": "とも", "取": "と", "右": "みぎ", "名": "な", "向": "む", "周": "まわ", "回": "かい", "当": "あ", "増": "ふ", "壁": "かべ", "変": "か", "外": "そと", "大": "おお", "始": "はじ", "対": "たい", "小": "ちい", "巻": "ま", "床": "ゆか", "引": "ひ", "強": "つよ", "待": "ま", "戦": "せん", "戻": "もど", "押": "お", "探": "さが", "教": "おし", "数": "かず", "敵": "てき", "新": "あたら", "方": "かた", "曲": "きょく", "替": "か", "来": "く", "次": "つぎ", "止": "と", "歩": "ある", "残": "のこ", "氷": "こおり", "消": "け", "減": "へ", "渡": "わた", "生": "い", "登": "のぼ", "目": "め", "直": "なお", "知": "し", "秒": "びょう", "穴": "あな", "箱": "はこ", "置": "お", "色": "いろ", "落": "お", "見": "み", "角": "かど", "試": "ため", "読": "よ", "赤": "あか", "足": "あし", "輪": "わ", "込": "こ", "近": "ちか", "追": "お", "逃": "に", "通": "とお", "速": "はや", "進": "すす", "運": "はこ", "道": "みち", "選": "えら", "酔": "よ", "間": "あいだ", "降": "お", "離": "はな", "青": "あお", "飛": "と", "匹": "ひき", "本": "ほん", "全": "ぜん"};
+const KANA_RE = new RegExp(Object.keys(KANA).join('|'), 'g');
+const HIKI = ['', 'ぴき', 'ひき', 'びき', 'ひき', 'ひき', 'ぴき', 'ひき', 'ぴき', 'ひき'];
+function kanaize(t) {
+  if (!/[\u4e00-\u9fff]/.test(t)) return t;
+  t = t.replace(/(\d+)\s*人/g, (m, n) => n === '1' ? 'ひとり' : n === '2' ? 'ふたり' : n + 'にん');
+  t = t.replace(/(\d+)\s*分(?![かけ])/g, (m, n) => n + ('1368'.includes(n.slice(-1)) || n.slice(-1) === '0' ? 'ぷん' : 'ふん'));
+  t = t.replace(/(\d+)\s*匹/g, (m, n) => n + (n === '0' ? 'ひき' : n.slice(-1) === '0' ? 'ぴき' : HIKI[+n.slice(-1)]));
+  t = t.replace(/(\d+)\s*本/g, (m, n) => n + ('1680'.includes(n.slice(-1)) ? 'ぽん' : n.slice(-1) === '3' ? 'ぼん' : 'ほん'));
+  return t.replace(KANA_RE, m => KANA[m]);
+}
+let kanaObs = null;
+function kanaNode(n) {
+  if (n.nodeType === 3) { const p = n.parentNode; if (p && /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) return; const v = kanaize(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; return; }
+  if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.nodeName)) return;
+  if (n.placeholder) n.placeholder = kanaize(n.placeholder);
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let x; const list = [];
+  while ((x = w.nextNode())) list.push(x);
+  list.forEach(kanaNode);
+}
+function kanaStart() {
+  if (kanaObs) return;
+  kanaNode(document.body);
+  kanaObs = new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') kanaNode(m.target); else m.addedNodes.forEach(kanaNode); } });
+  kanaObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 function setUI() {
   document.querySelectorAll('.volIn').forEach(i => i.value = Math.round(SET.vol * 100));
   document.querySelectorAll('.sensIn').forEach(i => i.value = Math.round(SET.sens * 100));
   document.querySelectorAll('.volVal').forEach(e => e.textContent = Math.round(SET.vol * 100) + '%');
   document.querySelectorAll('.sensVal').forEach(e => e.textContent = SET.sens.toFixed(1) + '倍');
   document.querySelectorAll('.calmb').forEach(b => b.textContent = SET.calm ? '酔い止め オン' : '酔い止め オフ');
+  document.querySelectorAll('.kanab').forEach(b => b.textContent = SET.kana ? 'ひらがな オン' : 'ひらがな オフ');
+  if (SET.kana) kanaStart();
   $('cross').classList.toggle('calm', SET.calm);
   document.querySelectorAll('.lvbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.l === SET.lv)));
   const L = advLv(); $('lvInfo').textContent = `残機${L.lives}・ふわふわの速さ${Math.round(L.spd * 100)}%・XP ${L.xp}倍`;
@@ -2700,6 +2735,7 @@ function setSave() { try { localStorage.setItem('dokan-set', JSON.stringify(SET)
 document.querySelectorAll('.volIn').forEach(i => i.addEventListener('input', () => { SET.vol = +i.value / 100; setSave(); bgm.vol = -1; bgmDuck(); }));
 document.querySelectorAll('.sensIn').forEach(i => i.addEventListener('input', () => { SET.sens = +i.value / 100; setSave(); }));
 document.querySelectorAll('.calmb').forEach(b => b.addEventListener('click', () => { SET.calm = !SET.calm; setSave(); }));
+document.querySelectorAll('.kanab').forEach(b => b.addEventListener('click', () => { SET.kana = !SET.kana; setSave(); if (!SET.kana) location.reload(); }));
 setUI();
 // マウスがたまに大きく飛ぶ（ブラウザの不具合）ので、1回で大きすぎる動きは捨てる。上下は見すぎないように抑える
 function look(dx, dy, s) {
@@ -2740,6 +2776,8 @@ cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return
 cvs.addEventListener('pointermove', e => { if (e.pointerId !== lookT.id) return; look(e.clientX - lookT.x, e.clientY - lookT.y, 0.006); lookT.x = e.clientX; lookT.y = e.clientY; });
 const lookEnd = e => { if (e.pointerId === lookT.id) lookT.id = null; };
 cvs.addEventListener('pointerup', lookEnd); cvs.addEventListener('pointercancel', lookEnd);
+document.addEventListener('contextmenu', e => { if (isTouch && !(e.target && e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
+document.addEventListener('selectstart', e => { const tg = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement; if (isTouch && !(tg && tg.closest('input,textarea'))) e.preventDefault(); });
 $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); placeBomb(); });
 $('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); me.jumpReq = true; });
 $('kickBtn').addEventListener('pointerdown', e => { e.preventDefault(); audio(); tryKick(); });
@@ -2919,7 +2957,12 @@ function frame(now) {
       if (me.dieT <= 0) {
         G.lives--;
         if (G.lives <= 0) { if (document.exitPointerLock && locked()) document.exitPointerLock(); showGameOver(); app = 'over'; }
-        else { startAdv(); showMsg('ステージ ' + G.stage, 1100); }
+        else {
+          $('deathFx').hidden = true;
+          me.alive = true; me.dieT = 0; me.inv = 2.5; me.x = 1.5; me.z = 1.5; me.vx = me.vz = 0; me.jy = 0; me.jv = 0; me.ride = -1; me.warpLock = -1;
+          me.pending = []; me.ghost.clear(); me.yaw = Math.atan2(-(W / 2 - me.x), -(H / 2 - me.z)); me.pitch = -0.05;
+          showMsg('のこり ' + G.lives + '　つづきから！', 1300); tone(660, 0.12, 'triangle', 0.1, 200);
+        }
       }
     } else if (!me.alive && me.dieT > 0) me.dieT -= dt;
     syncView(dt, t);
