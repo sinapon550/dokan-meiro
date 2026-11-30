@@ -41,6 +41,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #mini canvas{display:block;width:150px;height:130px;image-rendering:pixelated;}
 #ohFrame{width:150px;height:130px;margin-top:6px;border-radius:4px;outline:1px solid var(--line);}
 #cross{left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--fg);opacity:.7;}
+#cross.calm{width:22px;height:22px;margin:-11px 0 0 -11px;background:transparent;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.35);}
+#cross.calm::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.5);}
 #danger{inset:0;box-shadow:inset 0 0 120px 30px var(--danger);opacity:0;}
 #flash{inset:0;background:#fff;opacity:0;}
 #trophy{left:50%;top:8%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:20;}
@@ -170,6 +172,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <div class="row setRow">
       <label class="f" for="volIn1">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn1" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn1">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn1" min="20" max="300" step="10"></label>
+      <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
     </div>
     <div class="keys">
       <kbd>W A S D</kbd><span>歩く</span>
@@ -260,6 +263,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <div class="row setRow">
       <label class="f" for="volIn2">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn2" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn2">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn2" min="20" max="300" step="10"></label>
+      <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
     </div>
   </div>
 </div>
@@ -274,6 +278,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <div class="row setRow">
       <label class="f" for="volIn3">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn3" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn3">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn3" min="20" max="300" step="10"></label>
+      <button class="sec calmb" type="button" style="align-self:flex-end">酔い止め オン</button>
     </div>
     <div class="row">
       <button class="go" id="resumeBtn" type="button">つづける</button>
@@ -630,16 +635,19 @@ function spawnsLinked(g) {
 }
 // せまくなる順番：外周の1周め→2周め（柱はとばす）をうずまき状に
 const SHRINK_START = 30;
+const SHRINK_LAST = [7, 6];   // 最後まで残るまん中の1マス
 const SHRINK_ORDER = (() => {
   const out = [];
-  for (let r = 1; r <= 2; r++) {
+  for (let r = 1; r <= 6; r++) {
     const x0 = r, y0 = r, x1 = W - 1 - r, y1 = H - 1 - r;
+    if (x0 > x1 || y0 > y1) break;
     for (let x = x0; x <= x1; x++) out.push([x, y0]);
     for (let y = y0 + 1; y <= y1; y++) out.push([x1, y]);
     for (let x = x1 - 1; x >= x0; x--) out.push([x, y1]);
     for (let y = y1 - 1; y > y0; y--) out.push([x0, y]);
   }
-  return out.filter(([x, y]) => !isWall(x, y));
+  const seen = new Set();
+  return out.filter(([x, y]) => { const k = idx(x, y); if (isWall(x, y) || seen.has(k) || (x === SHRINK_LAST[0] && y === SHRINK_LAST[1])) return false; seen.add(k); return true; });
 })();
 // ---- ステージの仕掛け ----
 const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '毎回ランダム'];
@@ -765,7 +773,7 @@ function startRound() {
   G.slots.forEach((sl, i) => sl.team = G.teamMode ? i % 2 : 0); G.winTeam = -1;
   hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed', 'kick', 'kick']);
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
-  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
+  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.lastAlive = null; G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
 }
 function startAdv() {
   const st = G.stage;
@@ -1049,7 +1057,7 @@ function tickSim(dt, t) {
       // 残り30秒から、外側から1マスずつ壁が落ちてきてステージがせまくなる
       if (G.timeLimit > 0 && G.tl <= SHRINK_START) {
         G.shrinkT = (G.shrinkT || 0) + dt;
-        const every = SHRINK_START / SHRINK_ORDER.length;
+        const every = (SHRINK_START - 3) / SHRINK_ORDER.length;
         while (G.shrinkT >= every && (G.shrinkI || 0) < SHRINK_ORDER.length) {
           G.shrinkT -= every;
           const [x, y] = SHRINK_ORDER[G.shrinkI++];
@@ -1061,18 +1069,25 @@ function tickSim(dt, t) {
       }
       // チーム戦は「生きている人のチームが1つになったら」終わり
       const sides = G.teamMode ? new Set(alive.map(sl => sl.team)).size : alive.length;
+      if (alive.length) G.lastAlive = alive.slice();
+      const finish = winnerSlot => {
+        G.phase = 'end'; G.endT = 3.2;
+        G.winner = winnerSlot ? G.slots.indexOf(winnerSlot) : -1;
+        G.winTeam = G.teamMode && G.winner >= 0 ? G.slots[G.winner].team : -1;
+        const winners = G.winner < 0 ? [] : G.teamMode ? G.slots.filter(sl => sl.team === G.winTeam) : [G.slots[G.winner]];
+        for (const sl of winners) sl.wins++;
+        const top = winners.find(sl => G.firstTo > 0 && sl.wins >= G.firstTo);
+        if (top) G.champ = G.slots.indexOf(top);
+      };
+      const nearestCenter = list => list.slice().sort((a, b) => Math.hypot(a.x - SHRINK_LAST[0] - .5, a.z - SHRINK_LAST[1] - .5) - Math.hypot(b.x - SHRINK_LAST[0] - .5, b.z - SHRINK_LAST[1] - .5))[0];
       if (G.timeLimit > 0 && G.tl <= 0 && sides > 1) {
-        G.phase = 'end'; G.endT = 3.2; G.winner = -1; G.winTeam = -1; G.timeUp = true;
+        // 時間切れでも引き分けにしない：まん中にいちばん近い人（のチーム）の勝ち
+        G.timeUp = true; finish(nearestCenter(alive));
       } else if (sides <= 1) {
         G.endWait += dt;
         if (G.endWait > 0.8) {
-          G.phase = 'end'; G.endT = 3.2;
-          G.winner = alive.length ? G.slots.indexOf(alive[0]) : -1;
-          G.winTeam = G.teamMode && G.winner >= 0 ? G.slots[G.winner].team : -1;
-          const winners = G.winner < 0 ? [] : G.teamMode ? G.slots.filter(sl => sl.team === G.winTeam) : [G.slots[G.winner]];
-          for (const sl of winners) sl.wins++;
-          const top = winners.find(sl => G.firstTo > 0 && sl.wins >= G.firstTo);
-          if (top) G.champ = G.slots.indexOf(top);
+          // 最後の2人が同時にやられた時も、直前まで残っていた人から1人決める
+          finish(alive.length ? alive[0] : (G.lastAlive && G.lastAlive.length ? nearestCenter(G.lastAlive) : null));
         }
       } else G.endWait = 0;
     } else if (G.phase === 'end') {
@@ -1387,6 +1402,7 @@ function updateMe(dt) {
   const canMove = me.alive && world.phase !== 'lobby' && world.cd <= 0 && !paused;
   // ジャンプ：見る高さが上がるだけ（箱や穴を越えることはできない）
   if (me.jumpReq && me.ride >= 0) { me.ride = -1; me.rideCool = 0.8; }
+  { const wk = world && world.fl ? world.fl[idx(Math.floor(me.x), Math.floor(me.z))] : '.'; if (me.jumpReq && (wk === 'x' || wk === 'y') && me.ride < 0 && me.jy === 0) me.warpJump = true; }
   if (me.jumpReq && canMove && me.jy === 0) { me.jv = 4.3; tone(300, 0.08, 'triangle', 0.06, 250); }
   me.jumpReq = false;
   if (me.jy > 0 || me.jv > 0) {
@@ -1438,7 +1454,8 @@ function updateMe(dt) {
   {
     const ckw = idx(Math.floor(me.x), Math.floor(me.z)), wc = world.fl ? world.fl[ckw] : '.';
     if (me.warpLock >= 0 && ckw !== me.warpLock) me.warpLock = -1;
-    if ((wc === 'x' || wc === 'y') && me.warpLock < 0 && me.alive && me.jy === 0 && me.ride < 0 && Math.hypot(me.x - (ckw % W + .5), me.z - (((ckw / W) | 0) + .5)) < 0.35) {
+    const jumpWarp = me.warpJump && (wc === 'x' || wc === 'y'); me.warpJump = false;
+    if ((wc === 'x' || wc === 'y') && me.alive && me.ride < 0 && (jumpWarp || (me.warpLock < 0 && me.jy === 0 && Math.hypot(me.x - (ckw % W + .5), me.z - (((ckw / W) | 0) + .5)) < 0.35))) {
       for (let k = 0; k < W * H; k++) if (k !== ckw && world.fl[k] === wc) { me.x = k % W + .5; me.z = ((k / W) | 0) + .5; me.warpLock = k; me.vx = me.vz = 0; tone(900, 0.2, 'sine', 0.1, -600); $('flash').style.opacity = 0.35; break; }
     }
   }
@@ -1948,17 +1965,20 @@ cvs.addEventListener('mousedown', e => {
 addEventListener('mouseup', () => { dragging = false; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
 // ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
-const SET = { vol: 0.5, sens: 1 };
-try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; } catch (e) {}
+const SET = { vol: 0.5, sens: 1, calm: true };
+try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; if (typeof o.calm === 'boolean') SET.calm = o.calm; } catch (e) {}
 function setUI() {
   document.querySelectorAll('.volIn').forEach(i => i.value = Math.round(SET.vol * 100));
   document.querySelectorAll('.sensIn').forEach(i => i.value = Math.round(SET.sens * 100));
   document.querySelectorAll('.volVal').forEach(e => e.textContent = Math.round(SET.vol * 100) + '%');
   document.querySelectorAll('.sensVal').forEach(e => e.textContent = SET.sens.toFixed(1) + '倍');
+  document.querySelectorAll('.calmb').forEach(b => b.textContent = SET.calm ? '酔い止め オン' : '酔い止め オフ');
+  $('cross').classList.toggle('calm', SET.calm);
 }
 function setSave() { try { localStorage.setItem('dokan-set', JSON.stringify(SET)); } catch (e) {} setUI(); }
 document.querySelectorAll('.volIn').forEach(i => i.addEventListener('input', () => { SET.vol = +i.value / 100; setSave(); bgm.vol = -1; bgmDuck(); }));
 document.querySelectorAll('.sensIn').forEach(i => i.addEventListener('input', () => { SET.sens = +i.value / 100; setSave(); }));
+document.querySelectorAll('.calmb').forEach(b => b.addEventListener('click', () => { SET.calm = !SET.calm; setSave(); }));
 setUI();
 // マウスがたまに大きく飛ぶ（ブラウザの不具合）ので、1回で大きすぎる動きは捨てる。上下は見すぎないように抑える
 function look(dx, dy, s) {
@@ -2161,11 +2181,12 @@ function frame(now) {
     camera.lookAt(W / 2, 0, H / 2);
     scene.fog.far = 40; scene.fog.near = 20; $('cross').style.opacity = 0;
   } else {
-    scene.fog.far = 14 + me.jy * 12; scene.fog.near = 4 + me.jy * 6; $('cross').style.opacity = me.alive ? 0.7 : 0;
-    let h = 0.55 + me.jy + (me.ride >= 0 ? 0.22 : 0) + (me.jy || me.ride >= 0 ? 0 : Math.sin(me.bob) * 0.025), roll = 0;
+    scene.fog.far = 14 + me.jy * 12; scene.fog.near = 4 + me.jy * 6; $('cross').style.opacity = me.alive ? (SET.calm ? 1 : 0.7) : 0;
+    let h = 0.55 + me.jy + (me.ride >= 0 ? 0.22 : 0) + (me.jy || me.ride >= 0 ? 0 : Math.sin(me.bob) * (SET.calm ? 0.004 : 0.025)), roll = 0;
     if (!me.alive && me.dieT > 0) { const p = Math.min(1, 1 - Math.max(0, me.dieT - 0.6)); h = 0.55 - 0.42 * p; roll = p * 0.9; }
     shake = Math.max(0, shake - dt * 0.8);
-    camera.position.set(me.x + (Math.random() - .5) * shake, h + (Math.random() - .5) * shake, me.z + (Math.random() - .5) * shake);
+    const sk = shake * (SET.calm ? 0.35 : 1);
+    camera.position.set(me.x + (Math.random() - .5) * sk, h + (Math.random() - .5) * sk, me.z + (Math.random() - .5) * sk);
     camera.rotation.set(me.pitch, me.yaw, roll);
   }
   lamp.position.set(me.x, 1.2, me.z);
