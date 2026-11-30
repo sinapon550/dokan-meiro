@@ -290,6 +290,12 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
       <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
     </div>
+    <div class="row lvRow"><span class="sub" style="align-self:center;margin:0">冒険のむずかしさ</span>
+      <button class="tbtn lvbtn" type="button" data-l="0">やさしい</button>
+      <button class="tbtn lvbtn" type="button" data-l="1">ふつう</button>
+      <button class="tbtn lvbtn" type="button" data-l="2">むずかしい</button>
+    </div>
+    <p class="sub" id="lvInfo" style="margin:2px 0 0"></p>
     <div class="row setRow">
       <label class="f" for="volIn1">BGMの音量 <span class="volVal"></span><input type="range" class="volIn" id="volIn1" min="0" max="100" step="5"></label>
       <label class="f" for="sensIn1">マウスの感度 <span class="sensVal"></span><input type="range" class="sensIn" id="sensIn1" min="20" max="300" step="10"></label>
@@ -984,7 +990,7 @@ function startAdv() {
   G.sw = JUNCTIONS.map(() => 0); G.swT = 0; G.beltT = 0; G.beltWarn = false; G.holeT = 0; G.holeNext = null;
   G.slots = [makeSlot({ id: myId(), name: myName || 'あなた' }, 0, [1, 1], null)];
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
-  const n = Math.min(2 + st, 10), spots = [];
+  const n = Math.max(2, Math.min(2 + st + advLv().more, 12)), spots = [];
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (!isWall(x, y) && x + y >= 8 && G.grid[y][x] !== 3 && G.fl[idx(x, y)] === '.') spots.push([x, y]);
   for (let i = 0; i < n && spots.length; i++) {
     const [x, y] = spots.splice((Math.random() * spots.length) | 0, 1)[0];
@@ -992,7 +998,7 @@ function startAdv() {
     const nb = DIRS.filter(([dx, dy]) => G.grid[y + dy][x + dx] === 2);
     if (nb.length) { const [dx, dy] = nb[(Math.random() * nb.length) | 0]; G.grid[y + dy][x + dx] = 0; }
     const ti = pickEnemyType(st, i), T = ENEMY_TYPES[ti];
-    G.enemies.push({ ti, cx: x, cy: y, tx: x, ty: y, p: 1, dir: [0, 0], speed: Math.min(1.1 + st * 0.12, 2.3) * T.spd * rnd(.85, 1.15), dead: 0, ci: ti, phase: Math.random() * 6, x: x + .5, z: y + .5, hp: T.id === 'kata' ? 2 : 1, inv: 0, hop: false, bombT: rnd(3, 6) });
+    G.enemies.push({ ti, cx: x, cy: y, tx: x, ty: y, p: 1, dir: [0, 0], speed: Math.min(1.1 + st * 0.12, 2.3) * T.spd * advLv().spd * rnd(.85, 1.15), dead: 0, ci: ti, phase: Math.random() * 6, x: x + .5, z: y + .5, hp: T.id === 'kata' ? 2 : 1, inv: 0, hop: false, bombT: rnd(3, 6) });
   }
   hideItems(0.12, ['heart', 'fire', 'fire', 'bomb', 'bomb', 'speed', 'kick']);
   G.round++; G.phase = 'play'; G.cd = 2.2; G.winner = -1;
@@ -1276,7 +1282,7 @@ function updateEnemies(dt, t) {
     if (!e.hop && G.flames.has(idx(Math.floor(e.x), Math.floor(e.z))) && e.inv <= 0) {
       e.hp = (e.hp || 1) - 1;
       if (e.hp > 0) { e.inv = 1.0; showNotice(T.name + 'のヘルメットがこわれた！', 1100); if (ac) tone(1200, 0.12, 'square', 0.08, -600); }
-      else { e.dead = 0.35; G.score += T.xp; G.defeated = (G.defeated || 0) + 1; enemyPop(e.x, e.z, G.enemies.filter(o => !o.dead).length, T); }
+      else { e.dead = 0.35; G.score += Math.round(T.xp * advLv().xp); G.defeated = (G.defeated || 0) + 1; enemyPop(e.x, e.z, G.enemies.filter(o => !o.dead).length, T); }
     }
   }
   if (G.phase === 'play' && G.enemies.length && G.enemies.every(e => e.dead)) {
@@ -2352,10 +2358,10 @@ function drawStagePreview(kind) {
 function loadAdvRank() { try { const a = JSON.parse(localStorage.getItem('dokan-advrank') || '[]'); return Array.isArray(a) ? a.filter(r => r && typeof r.xp === 'number').slice(0, 10) : []; } catch (e) { return []; } }
 function renderRank(el, list, hiIdx) {
   el.textContent = '';
-  list.forEach((r, i) => { const li = document.createElement('li'); if (i === hiIdx) li.className = 'me'; const n = document.createElement('b'); n.textContent = (i + 1) + '位'; const nm = document.createElement('span'); nm.textContent = (clean(r.name) || 'あなた') + '　ステージ' + (r.stage | 0) + (r.kills != null ? '・' + (r.kills | 0) + '匹' : ''); const xp = document.createElement('span'); xp.className = 'xp'; xp.textContent = (r.xp | 0) + ' XP'; li.append(n, nm, xp); el.append(li); });
+  list.forEach((r, i) => { const li = document.createElement('li'); if (i === hiIdx) li.className = 'me'; const n = document.createElement('b'); n.textContent = (i + 1) + '位'; const nm = document.createElement('span'); nm.textContent = (clean(r.name) || 'あなた') + '　ステージ' + (r.stage | 0) + (r.kills != null ? '・' + (r.kills | 0) + '匹' : '') + (ADV_LV[r.lv] ? '・' + ADV_LV[r.lv].name : ''); const xp = document.createElement('span'); xp.className = 'xp'; xp.textContent = (r.xp | 0) + ' XP'; li.append(n, nm, xp); el.append(li); });
 }
 function showGameOver() {
-  const list = loadAdvRank(), entry = { xp: G.score | 0, stage: G.stage | 0, kills: G.defeated | 0, name: myName || 'あなた', at: Date.now() };
+  const list = loadAdvRank(), entry = { xp: G.score | 0, stage: G.stage | 0, kills: G.defeated | 0, lv: SET.lv, name: myName || 'あなた', at: Date.now() };
   const best = !list.length || entry.xp > list[0].xp;
   list.push(entry); list.sort((a, b) => b.xp - a.xp); const top = list.slice(0, 10), pos = top.indexOf(entry);
   try { localStorage.setItem('dokan-advrank', JSON.stringify(top)); } catch (e) {}
@@ -2587,7 +2593,7 @@ function renderLobbyRest(humans, nb, botN, hostId) {
   $('stageCtl').hidden = !hosting;
   document.querySelectorAll('.cbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.c === clv)));
   $('cpuCtl').hidden = !hosting;
-  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
+  document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn):not(.lvbtn)').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === tlim)));
   document.querySelectorAll('.fbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.f === fto)));
   $('timeCtl').hidden = !hosting; $('matchCtl').hidden = !hosting;
   $('timeInfo').hidden = hosting;
@@ -2647,8 +2653,15 @@ addEventListener('mouseup', () => { dragging = false; });
 cvs.addEventListener('mousemove', e => { ghostHover = isGhost() ? cellAtScreen(e.clientX, e.clientY) : null; });
 addEventListener('mousemove', e => { if (app !== 'title' && !paused && (locked() || dragging)) look(e.movementX, e.movementY, 0.0025); });
 // ---- 設定（BGMの音量・マウスの感度）。この端末に覚えておく ----
-const SET = { vol: 0.5, sens: 1, calm: true };
-try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; if (typeof o.calm === 'boolean') SET.calm = o.calm; } catch (e) {}
+const SET = { vol: 0.5, sens: 1, calm: true, lv: 1 };
+// ひとりで冒険のむずかしさ：残機・ふわふわの速さと数・もらえるXP
+const ADV_LV = [
+  { name: 'やさしい', lives: 5, spd: 0.75, more: -1, xp: 0.6 },
+  { name: 'ふつう', lives: 3, spd: 1, more: 0, xp: 1 },
+  { name: 'むずかしい', lives: 2, spd: 1.25, more: 2, xp: 1.5 },
+];
+const advLv = () => ADV_LV[SET.lv] || ADV_LV[1];
+try { const o = JSON.parse(localStorage.getItem('dokan-set') || '{}'); if (o.vol >= 0 && o.vol <= 1) SET.vol = o.vol; if (o.sens >= 0.2 && o.sens <= 3) SET.sens = o.sens; if (typeof o.calm === 'boolean') SET.calm = o.calm; if (o.lv === 0 || o.lv === 1 || o.lv === 2) SET.lv = o.lv; } catch (e) {}
 function setUI() {
   document.querySelectorAll('.volIn').forEach(i => i.value = Math.round(SET.vol * 100));
   document.querySelectorAll('.sensIn').forEach(i => i.value = Math.round(SET.sens * 100));
@@ -2656,7 +2669,10 @@ function setUI() {
   document.querySelectorAll('.sensVal').forEach(e => e.textContent = SET.sens.toFixed(1) + '倍');
   document.querySelectorAll('.calmb').forEach(b => b.textContent = SET.calm ? '酔い止め オン' : '酔い止め オフ');
   $('cross').classList.toggle('calm', SET.calm);
+  document.querySelectorAll('.lvbtn').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.l === SET.lv)));
+  const L = advLv(); $('lvInfo').textContent = `残機${L.lives}・ふわふわの速さ${Math.round(L.spd * 100)}%・XP ${L.xp}倍`;
 }
+document.querySelectorAll('.lvbtn').forEach(b => b.addEventListener('click', () => { SET.lv = +b.dataset.l; setSave(); }));
 function setSave() { try { localStorage.setItem('dokan-set', JSON.stringify(SET)); } catch (e) {} setUI(); }
 document.querySelectorAll('.volIn').forEach(i => i.addEventListener('input', () => { SET.vol = +i.value / 100; setSave(); bgm.vol = -1; bgmDuck(); }));
 document.querySelectorAll('.sensIn').forEach(i => i.addEventListener('input', () => { SET.sens = +i.value / 100; setSave(); }));
@@ -2697,7 +2713,7 @@ function toTitle() {
 }
 function startAdvMode() {
   audio(); leaveRoom(); app = 'adv'; paused = false;
-  G = newG('adv'); G.stage = 1; G.lives = 3; me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false;
+  G = newG('adv'); G.stage = 1; G.lives = advLv().lives; G.lv = SET.lv; me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false;
   clearView(); lastRound = -1; startAdv(); world = snapshot();
   $('titleOv').hidden = true; $('overOv').hidden = true;
   if (!isTouch) { lock(); $('hint').textContent = 'マウスが動かないときは画面をドラッグ。←→キーでも向きを変えられます'; }
@@ -2736,7 +2752,7 @@ $('overBack').addEventListener('click', toTitle);
 $('backBtn').addEventListener('click', toTitle);
 $('botMinus').addEventListener('click', () => { if (hosting) { G.botN = Math.max(0, G.botN - 1); renderLobby(); } });
 $('botPlus').addEventListener('click', () => { if (hosting) { G.botN = Math.min(7, G.botN + 1); renderLobby(); } });
-document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
+document.querySelectorAll('.tbtn:not(.fbtn):not(.cbtn):not(.sbtn):not(.mbtn):not(.tmbtn):not(.lvbtn)').forEach(b => b.addEventListener('click', () => { if (hosting) { G.timeLimit = +b.dataset.t; renderLobby(); } }));
 document.querySelectorAll('.fbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.firstTo = +b.dataset.f; renderLobby(); } }));
 document.querySelectorAll('.cbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.cpuLv = +b.dataset.c; renderLobby(); } }));
 document.querySelectorAll('.tmbtn').forEach(b => b.addEventListener('click', () => { if (hosting) { G.teamMode = +b.dataset.tm; G.slots.forEach(sl => sl.wins = 0); renderLobby(); } }));
