@@ -289,6 +289,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
     <div class="row">
       <button class="sec" id="advBtn" type="button">ひとりで冒険</button>
       <button class="sec bgmb" id="bgmBtn" type="button">BGM オン</button>
+      <button class="sec" id="fullBtn" type="button">全画面</button>
     </div>
     <div class="row lvRow"><span class="sub" style="align-self:center;margin:0">冒険のむずかしさ</span>
       <button class="tbtn lvbtn" type="button" data-l="0">やさしい</button>
@@ -2711,8 +2712,18 @@ function toTitle() {
   ['lobbyOv', 'pauseOv', 'overOv'].forEach(id => $(id).hidden = true); $('titleOv').hidden = false;
   $('hint').textContent = ''; showMsg('');
 }
+function goFull(force) {
+  if (!force && !isTouch) return;
+  const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (document.fullscreenElement || document.webkitFullscreenElement || !rq) return;
+  try {
+    const r = rq.call(el, { navigationUI: 'hide' });
+    const lockLand = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) {} };
+    if (r && r.then) r.then(lockLand, () => {}); else lockLand();
+  } catch (e) {}
+}
 function startAdvMode() {
-  audio(); leaveRoom(); app = 'adv'; paused = false;
+  goFull(); audio(); leaveRoom(); app = 'adv'; paused = false;
   G = newG('adv'); G.stage = 1; G.lives = advLv().lives; G.lv = SET.lv; me.mb = 1; me.range = 1; me.speed = 3.0; me.kick = false;
   clearView(); lastRound = -1; startAdv(); world = snapshot();
   $('titleOv').hidden = true; $('overOv').hidden = true;
@@ -2720,6 +2731,7 @@ function startAdvMode() {
 }
 // 部屋を作る＝新しい5けたの番号。入る＝友だちの番号
 async function startBattleMode(code) {
+  goFull();
   $('wordWarn').hidden = true;
   $('roomIn').value = typeof code === 'string' ? code : '';
   audio(); app = 'battle'; paused = false;
@@ -2743,6 +2755,8 @@ function closeMenu() { $('pauseOv').hidden = true; if (paused) { paused = false;
 function resume() { closeMenu(); }
 $('advBtn').addEventListener('click', startAdvMode);
 $('battleBtn').addEventListener('click', () => startBattleMode(''));
+$('fullBtn').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFull(true); });
+document.addEventListener('fullscreenchange', () => { $('fullBtn').textContent = document.fullscreenElement ? '全画面をやめる' : '全画面'; });
 $('joinBtn').addEventListener('click', () => { const c = $('wordIn').value.replace(/[^0-9]/g, ''); if (c.length !== 5) { $('wordWarn').hidden = false; $('wordIn').focus(); return; } startBattleMode(c); });
 $('copyNo').addEventListener('click', () => { const t = roomNo; const done = () => { $('copyNo').textContent = 'コピーしました'; setTimeout(() => $('copyNo').textContent = 'コピー', 1500); }; try { navigator.clipboard.writeText(t).then(done, () => {}); } catch (e) {} });
 $('resumeBtn').addEventListener('click', resume);
