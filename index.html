@@ -63,6 +63,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 @keyframes tpop{from{transform:scale(.2) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
 @keyframes tbob{50%{transform:translateY(-6px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){#trophy svg{animation:none}}
+#notice{left:0;right:0;top:64%;text-align:center;font-weight:700;font-size:clamp(14px,2.4vw,18px);color:var(--fg);text-shadow:0 2px 0 #000,0 0 8px #000;opacity:0;transition:opacity .25s;padding:0 16px;}
+#notice.kill{font-family:var(--display);font-weight:400;font-size:clamp(22px,4vw,32px);color:var(--accent);top:58%;}
 #msg{left:0;right:0;top:36%;text-align:center;font-family:var(--display);font-size:clamp(28px,7vw,56px);letter-spacing:.04em;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;padding:0 16px;}
 #menuBtn{position:fixed;bottom:calc(34px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font:700 13px var(--body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;z-index:5;}
 #keyGuide{left:max(16px,env(safe-area-inset-left,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--fg);}
@@ -146,6 +148,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
 </div>
 <div class="hud" id="msg"></div>
 <div class="hud" id="feed" aria-live="polite"></div>
+<div class="hud" id="notice"></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="keyGuide" hidden>
   <span><kbd>W A S D</kbd>歩く</span>
@@ -594,7 +597,7 @@ function bgmToggle() {
 let G = null;
 function newG(mode) {
   return { mode, phase: 'lobby', round: 0, cd: 0, botN: 3, grid: [], bombs: [], flames: new Map(), pu: new Map(), hidden: new Map(),
-    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
+    slots: [], enemies: [], winner: -1, endT: 0, endWait: 0, bombSeq: 0, stage: 1, lives: 3, score: 0, kick: [], ev: [], evSeq: 0, flameHist: new Map(), clock: 0, timeLimit: 120, tl: 0, timeUp: false, firstTo: 3, champ: -1, cpuLv: 1, stageType: 0, holeStage: false, bgmTrack: 0, stageKind: 0, fl: new Array(W * H).fill('.'), carts: [], holeT: 0, holeNext: null, teamMode: 0, winTeam: -1 };
 }
 function genGrid(density, keep) {
   const g = [];
@@ -664,7 +667,7 @@ const SHRINK_ORDER = (() => {
 // ---- ステージの仕掛け ----
 const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '毎回ランダム'];
 const CONV = { r: [1, 0], l: [-1, 0], d: [0, 1], u: [0, -1] };
-const CONV_SPEED = 1.6, CART_SPEED = 2.2, BELT_EVERY = 8;
+const CONV_SPEED = 1.6, CART_SPEED = 2.2, BELT_EVERY = 12;
 // トロッコの線路：まん中を囲む長方形の輪（x 3〜11、y 3〜9）＋まん中をたてに通る近道（x 7）
 const RAIL = (() => {
   const o = [];
@@ -757,7 +760,8 @@ function gExplode(b) {
     }
     const ob = gBombAt(x, y); if (ob) ob.t = Math.min(ob.t, 0.09);
     const f = G.flames.get(idx(x, y));
-    if (f) f.t = 0.6; else G.flames.set(idx(x, y), { x, y, t: 0.6 });
+    if (f) { f.t = 0.6; f.owner = b.owner; } else G.flames.set(idx(x, y), { x, y, t: 0.6, owner: b.owner });
+    G.flameHist.set(idx(x, y), { owner: b.owner, t: G.clock });
   }
 }
 function makeSlot(p, i, sp, prev) {
@@ -785,7 +789,7 @@ function startRound() {
   G.slots.forEach((sl, i) => sl.team = G.teamMode ? i % 2 : 0); G.winTeam = -1;
   hideItems(0.33, ['fire', 'fire', 'bomb', 'bomb', 'speed', 'speed', 'kick', 'kick']);
   G.bombs = []; G.flames.clear(); G.pu.clear(); G.enemies = [];
-  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.lastAlive = null; G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
+  G.round++; G.phase = 'play'; G.cd = 3; G.winner = -1; G.endWait = 0; G.lastAlive = null; G.flameHist = new Map(); G.slots && G.slots.forEach(sl => { sl.kills = 0; sl.wasAlive = true; }); G.tl = G.timeLimit; G.timeUp = false; G.shrinkI = 0; G.shrinkT = 0;
 }
 function startAdv() {
   const st = G.stage;
@@ -929,7 +933,7 @@ function tickStage(dt) {
       }
     });
   }
-  // ベルトは8秒ごとに流れる向きが反対になる（1.5秒前から矢印が赤く点滅）
+  // ベルトは12秒ごとに流れる向きが反対になる（1.5秒前から矢印が赤く点滅）
   if (G.stageKind === 3) {
     G.beltT = (G.beltT || 0) + dt;
     G.beltWarn = G.beltT > BELT_EVERY - 1.5;
@@ -973,6 +977,25 @@ function tickStage(dt) {
       G.holeNext = null; G.holeT = 0;
     }
   }
+}
+// だれがだれをやったか：やられたマスの炎（少し前まであった炎も）の持ち主を調べる
+function recordDeaths() {
+  G.slots.forEach((sl, i) => {
+    if (sl.wasAlive === undefined || G.cd > 0) { sl.wasAlive = sl.alive; return; }   // カウントダウン中の通信のずれは数えない
+    if (sl.wasAlive && !sl.alive) {
+      const cx = Math.floor(sl.x), cy = Math.floor(sl.z), k = idx(cx, cy);
+      let cause = 3, killer = -1;
+      const f = G.flames.get(k), h = G.flameHist.get(k);
+      if (f && f.owner != null) { cause = 0; killer = f.owner; }
+      else if (h && G.clock - h.t < 1.2) { cause = 0; killer = h.owner; }
+      else if (G.grid[cy] && G.grid[cy][cx] === 1) cause = 1;
+      else if (G.grid[cy] && G.grid[cy][cx] === 3) cause = 2;
+      if (cause === 0 && killer >= 0 && killer !== i && G.slots[killer] && !(G.teamMode && G.slots[killer].team === sl.team)) G.slots[killer].kills = (G.slots[killer].kills || 0) + 1;
+      G.ev.push([++G.evSeq, i, killer, cause, killer >= 0 && G.slots[killer] ? (G.slots[killer].kills || 0) : 0]);
+      if (G.ev.length > 8) G.ev.shift();
+    }
+    sl.wasAlive = sl.alive;
+  });
 }
 function gKick(id, dx, dy) {
   if (Math.abs(dx) + Math.abs(dy) !== 1) return;
@@ -1030,6 +1053,7 @@ function tickSim(dt, t) {
   }
   if (G.phase === 'play' && G.cd <= 0) tickStage(dt);
   for (const b of [...G.bombs]) { b.t -= dt; if (b.t <= 0) gExplode(b); }
+  G.clock = (G.clock || 0) + dt;
   for (const [k, f] of G.flames) { f.t -= dt; if (f.t <= 0) G.flames.delete(k); }
   for (const [k, p] of G.pu) { if (p.born > 0) p.born -= dt; else if (G.flames.has(k)) G.pu.delete(k); }
   // 人間の状態をとりこむ
@@ -1063,6 +1087,7 @@ function tickSim(dt, t) {
   });
   if (G.mode === 'battle') {
     updateBots(dt);
+    if (G.phase === 'play') recordDeaths();
     if (G.phase === 'play' && G.cd <= 0) {
       const alive = G.slots.filter(s => s.alive);
       if (G.timeLimit > 0) G.tl = Math.max(0, G.tl - dt);
@@ -1127,14 +1152,14 @@ function snapshot() {
     bombs: G.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, range: b.range, owner: b.owner, t: b.t, cart: b.cart == null ? -1 : b.cart })),
     slots: G.slots.map(s => ({ id: s.id, bot: s.bot, name: s.name, alive: s.alive, wins: s.wins, x: s.x, z: s.z, yaw: s.yaw, sx: s.sx, sy: s.sy, team: s.team | 0 })), teamMode: G.teamMode, winTeam: G.winTeam,
     winner: G.winner, en: G.enemies.map(e => ({ x: e.x, z: e.z, dead: e.dead, ci: e.ci, phase: e.phase })),
-    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, beltWarn: !!G.beltWarn, shrinkI: G.shrinkI | 0, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
+    stage: G.stage, lives: G.lives, score: G.score, kick: G.kick.slice(-20), ev: (G.ev || []).slice(-8), tl: G.tl, timeLimit: G.timeLimit, timeUp: G.timeUp, firstTo: G.firstTo, champ: G.champ, cpuLv: G.cpuLv, stageType: G.stageType, bgmTrack: G.bgmTrack, stageKind: G.stageKind, beltWarn: !!G.beltWarn, shrinkI: G.shrinkI | 0, fl: (G.fl || []).join('') || '.'.repeat(W * H), carts: (G.carts || []).map(c => [c.x, c.y, c.dx, c.dy, c.p]), sw: (G.sw || []).join(''),
   };
 }
 function encode(w) {
   return { ph: w.phase, rd: w.round, cd: r2(w.cd), bn: w.botN, g: w.g, f: w.f, p: w.p,
     b: w.bombs.map(b => [b.id, b.x, b.y, b.range, b.owner, Math.round(b.t * 10), b.cart]),
     s: w.slots.map(s => [s.id, s.bot ? 1 : 0, s.name, s.alive ? 1 : 0, s.wins, s.bot ? r2(s.x) : 0, s.bot ? r2(s.z) : 0, s.bot ? r2(s.yaw) : 0, s.sx, s.sy, s.team | 0]),
-    wn: w.winner, kb: w.kick, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, si: w.shrinkI | 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
+    wn: w.winner, kb: w.kick, ev: w.ev, tl: Math.ceil(w.tl), tm: w.timeLimit, tu: w.timeUp ? 1 : 0, ft: w.firstTo, ch: w.champ, cl: w.cpuLv, sg: w.stageType, bt: w.bgmTrack, sk: w.stageKind, bw: w.beltWarn ? 1 : 0, si: w.shrinkI | 0, tmd: w.teamMode, wtm: w.winTeam, fl: w.fl, ct: (w.carts || []).map(c => [c[0], c[1], c[2], c[3], r2(c[4])]), sw: w.sw || '' };
 }
 function decode(o) {
   if (!o || typeof o !== 'object') return null;
@@ -1150,6 +1175,7 @@ function decode(o) {
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
     firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), beltWarn: o.bw === 1, shrinkI: Math.max(0, o.si | 0), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
+    ev: Array.isArray(o.ev) ? o.ev.filter(Array.isArray).slice(-8).map(a => [a[0] | 0, a[1] | 0, typeof a[2] === 'number' ? a[2] | 0 : -1, a[3] | 0, a[4] | 0]) : [],
     fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxyth]/g, '.') : '.'.repeat(W * H),
     carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).filter(Array.isArray).map(a => [Math.max(0, Math.min(W - 1, a[0] | 0)), Math.max(0, Math.min(H - 1, a[1] | 0)), Math.sign(a[2] | 0), Math.sign(a[3] | 0), Math.max(0, Math.min(1, +a[4] || 0))]) : [],
     sw: typeof o.sw === 'string' ? o.sw.replace(/[^01]/g, '0').slice(0, 8) : '',
@@ -1157,7 +1183,7 @@ function decode(o) {
 }
 function gFromWorld(w) {
   const g = newG('battle');
-  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(a => ({ x: a[0], y: a[1], dx: a[2], dy: a[3], p: a[4] })); g.sw = (w.sw || '').split('').map(Number); g.swT = 0; g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
+  g.phase = w.phase; g.round = w.round; g.cd = w.cd; g.botN = w.botN; g.winner = w.winner; g.kick = (w.kick || []).slice(); g.ev = (w.ev || []).slice(); g.evSeq = g.ev.length ? g.ev[g.ev.length - 1][0] : 0; g.tl = w.tl || 0; g.timeLimit = w.timeLimit || 0; g.timeUp = !!w.timeUp; g.firstTo = w.firstTo || 0; g.cpuLv = w.cpuLv == null ? 1 : w.cpuLv; g.stageType = w.stageType || 0; g.bgmTrack = w.bgmTrack || 0; g.stageKind = w.stageKind || 0; g.fl = (w.fl || '.'.repeat(W * H)).split(''); g.carts = (w.carts || []).map(a => ({ x: a[0], y: a[1], dx: a[2], dy: a[3], p: a[4] })); g.sw = (w.sw || '').split('').map(Number); g.swT = 0; g.teamMode = w.teamMode || 0; g.winTeam = w.winTeam == null ? -1 : w.winTeam; g.champ = w.champ == null ? -1 : w.champ;
   g.grid = []; for (let y = 0; y < H; y++) { g.grid.push([]); for (let x = 0; x < W; x++) g.grid[y].push(+w.g[idx(x, y)]); }
   g.bombs = w.bombs.map(b => ({ ...b, cart: b.cart >= 0 ? b.cart : undefined })); g.bombSeq = Math.max(0, ...g.bombs.map(b => b.id));
   for (let k = 0; k < W * H; k++) {
@@ -1397,7 +1423,9 @@ function die(why) {
   tone(440, 0.7, 'sawtooth', 0.12, -380); playDefeat(); $('flash').style.opacity = 0.6;
   showMsg(why || 'やられた！', 1400);
 }
-let msgTO = 0;
+let msgTO = 0, noticeTO = 0;
+// ステージの案内やキルは小さめに、真ん中より下へ
+function showNotice(t, ms, cls) { const n = $('notice'); n.textContent = t; n.className = 'hud' + (cls ? ' ' + cls : ''); n.style.opacity = 1; clearTimeout(noticeTO); noticeTO = setTimeout(() => { n.style.opacity = 0; }, ms || 1500); }
 function showMsg(t, ms) { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; clearTimeout(msgTO); if (ms) msgTO = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 function onNewRound() {
@@ -1656,7 +1684,7 @@ function syncStage(dt, t) {
   if (fl !== view.fl) { buildFloor(fl); view.fl = fl; }
   convTex.offset.y -= dt * CONV_SPEED;
   convMat.color.setHex(world.beltWarn && Math.sin(t * 16) > 0 ? 0xff5040 : 0xffffff);
-  if (world.beltWarn && !view.beltWarned && app === 'battle' && me.alive) showMsg('ベルトの向きが変わる！', 1400);
+  if (world.beltWarn && !view.beltWarned && app === 'battle' && me.alive) showNotice('ベルトの向きが変わる', 1600);
   view.beltWarned = !!world.beltWarn;
   for (const m of view.warpMeshes) m.rotation.z += dt * 2;
   warnMat.opacity = 0.25 + Math.abs(Math.sin(t * 8)) * 0.45;
@@ -1737,16 +1765,16 @@ function syncView(dt, t) {
     const reach = new Map();
     for (const b of world.bombs) {
       const k0 = Math.max(0, Math.min(1, 1 - b.t / 2.6));
-      for (const [x, y] of wBlast(b)) { const k = idx(x, y); reach.set(k, Math.max(reach.get(k) || 0, k0)); }
+      for (const [x, y] of wBlast(b)) { const k = idx(x, y), o = reach.get(k); if (!o || o[0] < k0) reach.set(k, [k0, b.owner]); }
     }
     view.reach = view.reach || [];
     let i = 0;
-    for (const [k, k0] of reach) {
+    for (const [k, [k0, owner]] of reach) {
       let m = view.reach[i];
       if (!m) { m = new THREE.Mesh(reachGeo, new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; scene.add(m); view.reach.push(m); }
       m.visible = true; m.position.set(k % W + .5, 0.055, ((k / W) | 0) + .5);
       m.material.opacity = 0.1 + k0 * 0.35;
-      m.material.color.setHSL(0.08 - k0 * 0.07, 1, 0.5);
+      m.material.color.set(app === 'battle' ? slotColor(owner) : '#ff8a1e');
       i++;
     }
     for (; i < view.reach.length; i++) view.reach[i].visible = false;
@@ -1889,13 +1917,33 @@ function stars(wins, ft) {
   return wins ? '★'.repeat(Math.min(wins, 10)) + (wins > 10 ? '+' + (wins - 10) : '') : '―';
 }
 // ---- やられた人のお知らせ（右側に出て、5秒で消える）----
-const feedAlive = new Map();
-function addFeed(name, color) {
+let evSeen = -1;
+function showEvents() {
+  const evs = world.ev || [];
+  if (evSeen < 0) { evSeen = evs.length ? evs[evs.length - 1][0] : 0; return; }   // 開いた時点より前の分は出さない
+  for (const [seq, vi, ki, cause, kc] of evs) {
+    if (seq <= evSeen) continue;
+    evSeen = seq;
+    const v = world.slots[vi]; if (!v) continue;
+    const vName = v.id === myId() ? 'あなた' : v.name, k = ki >= 0 ? world.slots[ki] : null;
+    const kName = k ? (k.id === myId() ? 'あなた' : k.name) : '';
+    let parts;
+    if (cause === 0 && k && ki === vi) parts = [[vName, slotColor(vi)], ['が自分の爆弾でやられた']];
+    else if (cause === 0 && k) parts = [[kName, slotColor(ki)], ['の爆弾で'], [vName, slotColor(vi)], ['がやられた']];
+    else if (cause === 1) parts = [[vName, slotColor(vi)], ['がつぶされた']];
+    else if (cause === 2) parts = [[vName, slotColor(vi)], ['が穴に落ちた']];
+    else parts = [[vName, slotColor(vi)], ['がやられた']];
+    addFeed(parts);
+    if (k && k.id === myId() && ki !== vi && !(world.teamMode && k.team === v.team)) { showNotice(kc + 'キル！', 1600, 'kill'); tone(988, 0.08, 'square', 0.1); setTimeout(() => tone(1319, 0.12, 'square', 0.1), 90); }
+  }
+}
+function addFeed(parts) {
   const box = $('feed'), row = document.createElement('div');
-  const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = color;
-  const nm = document.createElement('b'); nm.textContent = name;
-  const tx = document.createElement('span'); tx.textContent = 'がやられた';
-  row.append(dot, nm, tx); box.prepend(row);
+  for (const [text, color] of parts) {
+    if (color) { const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = color; const nm = document.createElement('b'); nm.textContent = text; row.append(dot, nm); }
+    else { const tx = document.createElement('span'); tx.textContent = text; row.append(tx); }
+  }
+  box.prepend(row);
   while (box.children.length > 5) box.lastChild.remove();
   setTimeout(() => row.classList.add('gone'), 4500); setTimeout(() => row.remove(), 5000);
 }
@@ -1920,13 +1968,8 @@ function updateHud() {
       const nm = document.createElement('span'); nm.className = 'nm' + (alive ? '' : ' out'); nm.textContent = s.id === myId() ? meLabel() : s.name;
       const w = document.createElement('span'); w.className = 'w'; w.textContent = stars(s.wins, world.firstTo);
       b.append(dot, nm, w);
-      // やられた人を右に流す
-      const key = world.round + ':' + s.id;
-      if (world.phase === 'play' && world.cd <= 0) {
-        if (feedAlive.get(key) === true && !alive) addFeed(s.id === myId() ? 'あなた' : s.name, slotColor(i));
-        feedAlive.set(key, alive);
-      }
     });
+    showEvents();
   } else { $('stats').innerHTML = ''; $('board').hidden = true; }
 }
 function renderLobby() {
@@ -2197,7 +2240,7 @@ function frame(now) {
   const wantTrack = app === 'battle' && world && typeof world.bgmTrack === 'number' ? world.bgmTrack : (app === 'adv' ? 0 : bgm.track);
   if (wantTrack !== bgm.track) { bgm.track = wantTrack; bgm.step = 0; }
   const hurry = !!(world && app === 'battle' && world.phase === 'play' && world.timeLimit > 0 && world.cd <= 0 && world.tl <= SHRINK_START);
-  if (hurry && !bgm.fast && me.alive) showMsg('ステージがせまくなる！', 1800);
+  if (hurry && !bgm.fast && me.alive) showNotice('ステージがせまくなる！ 赤い床から離れて', 2200);
   bgm.fast = hurry;
   if (app === 'battle' && !hosting && R && R.kick && myId() !== 'me' && R.kick.includes(myId())) { toTitle(); showMsg('ホストに部屋から外されました', 4000); }
   if (!paused && (app === 'adv' || (app === 'battle' && hosting))) tickSim(dt, t);
