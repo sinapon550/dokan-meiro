@@ -322,6 +322,38 @@ const LEAD = [
 const BASS_ROOT = [0, -2, -4, -2, 0, -2, -4, -5]; // A2 からの半音
 const bgm = { on: true, playing: false, next: 0, step: 0, timer: 0, out: null, fast: false };
 try { bgm.on = localStorage.getItem('dokan-bgm') !== 'off'; } catch (e) {}
+// ---------- 足音（近いほど大きく、左右どちらから来るかも分かる） ----------
+const STEP_RANGE = 5;
+let stepBuf = null;
+function stepSound(x, z, squishy) {
+  if (!ac || !me.alive) return;
+  const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
+  if (d > STEP_RANGE || d < 0.05) return;
+  const vol = Math.pow(1 - d / STEP_RANGE, 1.6) * 0.5;
+  const rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw);           // 自分の右向き
+  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);          // 自分の前向き
+  const pan = Math.max(-1, Math.min(1, (dx * rx + dz * rz) / d));
+  const behind = (dx * fx + dz * fz) / d < -0.3;                  // 後ろからはこもった音
+  const t = ac.currentTime;
+  const out = ac.createGain(); out.gain.value = vol;
+  let node = out;
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; out.connect(p); node = p; }
+  node.connect(ac.destination);
+  if (squishy) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.7, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.16); return;
+  }
+  if (!stepBuf) { stepBuf = ac.createBuffer(1, ac.sampleRate * 0.08, ac.sampleRate); const dd = stepBuf.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dd.length, 3); }
+  const s = ac.createBufferSource(); s.buffer = stepBuf; s.playbackRate.value = rnd(0.85, 1.15);
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = behind ? 700 : 1500;
+  s.connect(f).connect(out); s.start(t);
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.06);
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  o.connect(g).connect(out); o.start(t); o.stop(t + 0.08);
+}
 function bgmNote(freq, t, dur, type, vol) {
   const o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -1166,6 +1198,13 @@ function syncView(dt, t) {
     a.position.x += (x - a.position.x) * lf; a.position.z += (z - a.position.z) * lf;
     let dy = yaw - a.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.rotation.y += dy * lf;
     a.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.03;
+    // 近くで動いていたら足音
+    const mv = Math.hypot(a.position.x - (u.px ?? a.position.x), a.position.z - (u.pz ?? a.position.z)) / Math.max(dt, 0.001);
+    u.px = a.position.x; u.pz = a.position.z;
+    if (mv > 0.8 && world.phase === 'play') {
+      u.stepT = (u.stepT || 0) - dt;
+      if (u.stepT <= 0) { u.stepT = Math.max(0.2, 0.95 / mv); stepSound(a.position.x, a.position.z, false); }
+    }
   });
   for (const [id, a] of view.avatars) if (!live.has(id)) { a.visible = false; a.userData.init = false; }
   // ふわふわ
@@ -1183,6 +1222,10 @@ function syncView(dt, t) {
     const b = g.userData.body;
     if (e.dead) { const s = e.dead / 0.35; g.scale.set(2 - s, s, 2 - s); } else { g.scale.set(1, 1, 1); b.scale.set(1 + Math.sin(t * 10 + e.phase) * .05, .85 - Math.sin(t * 10 + e.phase) * .05, 1); }
     g.rotation.y = Math.atan2(me.x - e.x, me.z - e.z);
+    if (!e.dead && world.phase === 'play') {
+      const u = g.userData; u.stepT = (u.stepT || rnd(0, 0.5)) - dt;
+      if (u.stepT <= 0) { u.stepT = 0.42; stepSound(e.x, e.z, true); }
+    }
   });
 }
 function clearView() {
