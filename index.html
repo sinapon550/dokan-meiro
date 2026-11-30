@@ -355,6 +355,7 @@ const SPAWNS = [[1, 1], [13, 11], [13, 1], [1, 11], [7, 1], [7, 11], [1, 6], [13
 const TYPES = ['fire', 'bomb', 'speed'];
 const TCH = { fire: 'f', bomb: 'b', speed: 's', kick: 'k' }, CHT = { f: 'fire', b: 'bomb', s: 'speed', k: 'kick' };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const FUSE = 2.1;   // 爆弾が爆発するまでの秒数
 const idx = (x, y) => y * W + x;
 const isWall = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x % 2 === 0 && y % 2 === 0);
 const r2 = v => Math.round(v * 100) / 100;
@@ -771,7 +772,7 @@ function gPlaceBomb(owner, x, y, range) {
   const s = G.slots[owner]; if (!s || !s.alive) return false;
   if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || G.grid[y][x] || gBombAt(x, y)) return false;
   if (G.bombs.filter(b => b.owner === owner).length >= s.mb) return false;
-  G.bombs.push({ id: ++G.bombSeq, x, y, range: Math.max(1, Math.min(8, range | 0)), owner, t: 2.6 });
+  G.bombs.push({ id: ++G.bombSeq, x, y, range: Math.max(1, Math.min(8, range | 0)), owner, t: FUSE });
   return true;
 }
 function gExplode(b) {
@@ -890,13 +891,13 @@ function botThink(s, i) {
       else if (md <= 2) want = Math.max(want, L.aggro * 0.5);
     }
     if (want && Math.random() < want) {
-      const fake = { x: a.cx, y: a.cy, range: s.range, t: 2.6 };
+      const fake = { x: a.cx, y: a.cy, range: s.range, t: FUSE };
       G.bombs.push(fake);
       const cells = new Set(gBlast(fake).map(([x, y]) => idx(x, y)));
       G.bombs.pop();
       const r = bfs(a.cx, a.cy, 8, (x, y, n) => gFree(x, y) && d[idx(x, y)] > n * stepTime + 0.35);
       let best = -1, bd = 99;
-      for (const k of r.order) if (!cells.has(k) && d[k] === Infinity && r.dist[k] < bd && r.dist[k] * stepTime < 2.0) { bd = r.dist[k]; best = k; }
+      for (const k of r.order) if (!cells.has(k) && d[k] === Infinity && r.dist[k] < bd && r.dist[k] * stepTime < FUSE - 0.5) { bd = r.dist[k]; best = k; }
       if (best >= 0 && gPlaceBomb(i, a.cx, a.cy, s.range)) { a.cool = rnd(0.3, 0.9); return goTo(r.first[best]); }
     }
   }
@@ -1797,7 +1798,7 @@ function syncView(dt, t) {
   {
     const reach = new Map();
     for (const b of world.bombs) {
-      const k0 = Math.max(0, Math.min(1, 1 - b.t / 2.6));
+      const k0 = Math.max(0, Math.min(1, 1 - b.t / FUSE));
       for (const [x, y] of wBlast(b)) { const k = idx(x, y), o = reach.get(k); if (!o || o[0] < k0) reach.set(k, [k0, b.owner]); }
     }
     view.reach = view.reach || [];
@@ -2356,7 +2357,7 @@ function frame(now) {
   let danger = 0;
   if (world && me.alive && world.phase === 'play') {
     const pc = idx(Math.floor(me.x), Math.floor(me.z));
-    for (const b of world.bombs) if (wBlast(b).some(([x, y]) => idx(x, y) === pc)) danger = Math.max(danger, 1 - Math.min(b.t, 2.6) / 2.6);
+    for (const b of world.bombs) if (wBlast(b).some(([x, y]) => idx(x, y) === pc)) danger = Math.max(danger, 1 - Math.min(b.t, FUSE) / FUSE);
   }
   $('danger').style.opacity = danger ? (0.25 + danger * 0.55) * (0.75 + Math.sin(t * 14) * 0.25) : 0;
   const fl = $('flash'); fl.style.opacity = Math.max(0, (+fl.style.opacity || 0) - dt * 1.5);
