@@ -100,6 +100,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #msg.pop{animation:cpop .5s cubic-bezier(.2,1.8,.4,1) both;}
 #msg.cgo.pop{animation:cpop .5s cubic-bezier(.2,1.8,.4,1) both, rainbow .8s linear infinite;}
 @keyframes cpop{0%{transform:scale(2.6);opacity:0}100%{transform:scale(1);opacity:1}}
+.items b.ic{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:22px;background:none;}
 #overTitle span{display:block;white-space:nowrap;}
 #overTitle span:nth-child(2){font-size:1.15em;}
 #overTitle{font-family:var(--display);font-weight:400;font-size:clamp(40px,9vw,76px);line-height:1.02;margin:0 0 12px;
@@ -263,7 +264,7 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
   <span><kbd>マウス</kbd>見まわす</span>
   <span><kbd>クリック</kbd>爆弾</span>
   <span><kbd>Space</kbd>ジャンプ（穴もこえられる）</span>
-  <span><kbd>右クリック</kbd><kbd>Shift</kbd>キック（蹴アイテム）</span>
+  <span><kbd>右クリック</kbd><kbd>Shift</kbd>キック（🦶をとったら）</span>
   <span><kbd>M</kbd>BGM</span>
   <span><kbd>Esc</kbd>メニュー</span>
 </div>
@@ -310,17 +311,17 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <kbd>マウス</kbd><span>見まわす（←→キーでも向きを変えられる）</span>
       <kbd>クリック</kbd><span>足もとに爆弾を置く</span>
       <kbd>Space</kbd><span>ジャンプ（周りを見わたせる。穴も飛びこえられる）</span>
-      <kbd>右クリック / Shift</kbd><span>キック（「蹴」を取ると、目の前の爆弾をけって転がせる）</span>
+      <kbd>右クリック / Shift</kbd><span>キック（🦶を とると、めのまえの ばくだんを けれる）</span>
       <kbd>Esc</kbd><span>メニュー（BGM・音量・感度の変更）</span>
       <kbd>M</kbd><span>BGMのオン・オフ（曲は対戦ロビーでホストが選びます）</span>
     </div>
     <div id="titleRankBox" hidden><p class="sub" style="margin:0 0 6px">ひとりで冒険のランキング（このPC）</p><ol id="titleRank"></ol></div>
     <div class="items">
-      <span><b>火</b> 火力が1マス伸びる</span>
-      <span><b>弾</b> 置ける爆弾が1個増える</span>
-      <span><b>速</b> 足が1.1倍ずつ速くなる</span>
-      <span><b>蹴</b> Shiftで目の前の爆弾をけって転がせる</span>
-      <span><b>♥</b> ひとりで冒険のときだけ。残機が1増える（ステージに1個）</span>
+      <span><b class="ic">🔥</b> ばくふうが 1マス のびる</span>
+      <span><b class="ic">💣</b> おける ばくだんが 1こ ふえる</span>
+      <span><b class="ic">👟</b> あしが すこし はやくなる</span>
+      <span><b class="ic">🦶</b> めのまえの ばくだんを けって ころがせる</span>
+      <span><b class="ic">❤️</b> ひとりで ぼうけんの ときだけ。のこりが 1 ふえる</span>
     </div>
     <p class="sub">爆風は十字に飛び、自分も巻きこまれます。置いたら曲がり角へ逃げてください。右上の地図は自分が歩いたまわりだけ見えて、その下に自分のまわりを上から見た画面が出ます。</p>
   </div>
@@ -495,10 +496,14 @@ const floorTex = tex((g, s) => {
   for (let i = 0; i < 120; i++) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(rnd(0,s),rnd(0,s),2,2); }
 });
 floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(W, H);
-const iconTex = (ch, bg) => tex((g, s) => {
-  g.fillStyle = bg; g.fillRect(0, 0, s, s); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(3, 3, s - 6, s - 6);
-  g.fillStyle = '#fff'; g.font = 'bold 40px "Hiragino Sans","Yu Gothic",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, s / 2, s / 2 + 2);
-});
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const iconTex = (ch, bg, plus) => { const t = tex((g, s) => {
+  g.fillStyle = bg; g.fillRect(0, 0, s, s); g.strokeStyle = '#fff'; g.lineWidth = 10; g.strokeRect(5, 5, s - 10, s - 10);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${plus ? 66 : 78}px ${EMOJI_FONT}`; g.fillText(ch, s / 2 - (plus ? 8 : 0), s / 2 + 6);
+  if (plus) { g.font = 'bold 44px sans-serif'; g.lineWidth = 8; g.strokeStyle = '#000'; g.strokeText('+', s - 30, s - 30); g.fillStyle = '#fff'; g.fillText('+', s - 30, s - 30); }
+}, 128); t.magFilter = THREE.LinearFilter; return t; };
+const ITEM_ICON = { fire: '🔥', bomb: '💣', speed: '👟', kick: '🦶', heart: '❤️' };
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
 const crateMat = new THREE.MeshLambertMaterial({ map: crateTex });
@@ -516,11 +521,11 @@ function bombMatFor(owner) {
   return bombMats.get(col);
 }
 const PUMAT = {
-  fire: new THREE.MeshLambertMaterial({ map: iconTex('火', '#d8401f'), emissive: 0x401000 }),
-  bomb: new THREE.MeshLambertMaterial({ map: iconTex('弾', '#2e5bd8'), emissive: 0x001040 }),
-  speed: new THREE.MeshLambertMaterial({ map: iconTex('速', '#1f9a58'), emissive: 0x003015 }),
-  kick: new THREE.MeshLambertMaterial({ map: iconTex('蹴', '#8a3fd1'), emissive: 0x200040 }),
-  heart: new THREE.MeshLambertMaterial({ map: iconTex('♥', '#ff3d7a'), emissive: 0x500018 }),
+  fire: new THREE.MeshLambertMaterial({ map: iconTex('🔥', '#d8401f'), emissive: 0x401000 }),
+  bomb: new THREE.MeshLambertMaterial({ map: iconTex('💣', '#2e5bd8', true), emissive: 0x001040 }),
+  speed: new THREE.MeshLambertMaterial({ map: iconTex('👟', '#1f9a58'), emissive: 0x003015 }),
+  kick: new THREE.MeshLambertMaterial({ map: iconTex('🦶', '#8a3fd1'), emissive: 0x200040 }),
+  heart: new THREE.MeshLambertMaterial({ map: iconTex('❤️', '#ff3d7a'), emissive: 0x500018 }),
 };
 const puGeo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
 const blobGeo = new THREE.SphereGeometry(0.34, 20, 16);
@@ -1817,7 +1822,7 @@ function updateMe(dt) {
     if (type === 'heart' && app === 'adv') { G.lives++; G.score += 50; }
     if (hosting) { G.pu.delete(ck); G.score += 50; } else { me.got.push([ck, me.round]); if (me.got.length > 8) me.got.shift(); }
     itemSound(type);
-    showMsg({ fire: '火力アップ', bomb: '爆弾 +1', speed: '足が1.1倍に', kick: 'キックできる！', heart: '残機 +1！' }[type], 900);
+    showMsg({ fire: '🔥 ばくふう のびた！', bomb: '💣 ばくだん +1', speed: '👟 あしが はやくなった', kick: '🦶 キックできる！', heart: '❤️ のこり +1！' }[type], 900);
   }
   if (world.f[ck] !== '0' && world.phase !== 'lobby') { const oc = world.fo ? world.fo[ck] : '.'; if (!allyFire(oc === '.' ? -1 : +oc, mySlotIdx(), world)) die(); }
   if (world.g[ck] === '1' && world.phase !== 'lobby') die('つぶされた！');
@@ -1867,7 +1872,7 @@ function updateGhostUI(dt) {
 // Shift でける：向いている方向（上下左右のうち近いほう）のとなりのマスに爆弾があればける
 function tryKick() {
   if (!me.alive || me.kickCool > 0 || !world || world.phase !== 'play' || world.cd > 0) return;
-  if (!me.kick) { showMsg('「蹴」のアイテムが要ります', 900); return; }
+  if (!me.kick) { showMsg('🦶を とると けれるよ', 900); return; }
   const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
   let sx = 0, sz = 0;
   if (Math.abs(fx) > Math.abs(fz)) sx = Math.sign(fx); else sz = Math.sign(fz);
@@ -2532,13 +2537,13 @@ function updateHud() {
   const spd = (me.speed / 3).toFixed(1);
   if (app === 'adv') {
     { const left = G.enemies.filter(e => !e.dead).length, tmEl = $('timer'); tmEl.hidden = false; tmEl.querySelector('span').textContent = 'のこりのふわふわ'; $('timerNum').textContent = left + '匹'; tmEl.className = 'hud' + (left <= 1 ? ' hurry' : ''); }
-    $('stats').innerHTML = chip('たおした', (G.defeated || 0) + '匹') + chip('ステージ', G.stage) + chip('残機', G.lives) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('XP', G.score);
+    $('stats').innerHTML = chip('たおした', (G.defeated || 0) + '匹') + chip('ステージ', G.stage) + chip('残機', G.lives) + chip('💣', bombsTxt) + chip('🔥', me.range) + chip('敵', G.enemies.filter(e => !e.dead).length) + chip('XP', G.score);
     $('board').hidden = true;
   } else if (app === 'battle') {
     const tl = Math.ceil(world.tl || 0), tTxt = world.timeLimit > 0 ? Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0') : 'なし';
     const tmEl = $('timer'); tmEl.hidden = !(world.timeLimit > 0 && world.phase !== 'lobby'); tmEl.querySelector('span').textContent = '残り';
     if (!tmEl.hidden) { $('timerNum').textContent = tTxt; tmEl.className = 'hud' + (tl <= 30 ? ' hurry' : '') + (tl <= 10 ? ' last' : ''); }
-    $('stats').innerHTML = (roomNo && netState !== 'off' ? chip('部屋', roomNo) : '') + chip('ラウンド', world.round) + chip('爆弾', bombsTxt) + chip('火力', me.range) + chip('速さ', spd) + (me.kick ? chip('キック', '○') : '');
+    $('stats').innerHTML = (roomNo && netState !== 'off' ? chip('部屋', roomNo) : '') + chip('ラウンド', world.round) + chip('💣', bombsTxt) + chip('🔥', me.range) + chip('👟', spd) + (me.kick ? chip('🦶', '○') : '');
     const b = $('board'); b.hidden = world.phase === 'lobby' || !world.slots.length; b.textContent = '';
     world.slots.forEach((s, i) => {
       const p = s.bot ? null : peerPresence(s.id);
