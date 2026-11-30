@@ -346,7 +346,8 @@ button.tbtn[aria-pressed="true"]{background:var(--accent);color:#2a1700;border-c
       <button class="tbtn sbtn" type="button" data-s="3">ベルト</button>
       <button class="tbtn sbtn" type="button" data-s="4">ワープ</button>
       <button class="tbtn sbtn" type="button" data-s="5">トロッコ</button>
-      <button class="tbtn sbtn" type="button" data-s="6">毎回ランダム</button>
+      <button class="tbtn sbtn" type="button" data-s="6">階段</button>
+      <button class="tbtn sbtn" type="button" data-s="7">毎回ランダム</button>
     </div>
     <div id="stagePrev"><canvas id="stagePrevC" width="300" height="260" aria-label="ステージの見本"></canvas><p id="stagePrevTxt"></p></div>
     <div class="row" id="musicCtl" hidden>
@@ -812,7 +813,14 @@ const SHRINK_ORDER = (() => {
   return out.filter(([x, y]) => { const k = idx(x, y); if (isWall(x, y) || seen.has(k) || (x === SHRINK_LAST[0] && y === SHRINK_LAST[1])) return false; seen.add(k); return true; });
 })();
 // ---- ステージの仕掛け ----
-const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '毎回ランダム'];
+const STAGE_NAMES = ['ふつう', '穴あき', '氷', 'ベルト', 'ワープ', 'トロッコ', '階段', '毎回ランダム'];
+// 階段ステージ：まん中に高台。登れるのは階段からだけ（降りるのはどこからでも）。下からの爆風は高台にとどかない
+const LV = 0.22;   // 1段の高さ
+const hgtC = c => c === 'H' ? 2 : c === 'S' ? 1 : 0;
+const climbOK = (fl, from, to) => !fl || hgtC(fl[to]) <= hgtC(fl[from]) + 1;
+const PLATEAU = (() => { const o = []; for (let y = 4; y <= 8; y++) for (let x = 5; x <= 9; x++) if (!isWall(x, y)) o.push([x, y]); return o; })();
+const STAIRS = [[7, 3], [7, 9], [4, 5], [4, 7], [10, 5], [10, 7]];
+function liftAt(x, z) { const fl = world && world.fl; if (!fl) return 0; const cx = Math.floor(x), cz = Math.floor(z); if (cx < 0 || cz < 0 || cx >= W || cz >= H) return 0; return hgtC(fl[idx(cx, cz)]) * LV; }
 const CONV = { r: [1, 0], l: [-1, 0], d: [0, 1], u: [0, -1] };
 const CONV_SPEED = 1.6, CART_SPEED = 2.2, BELT_EVERY = 12;
 // トロッコの線路：まん中を囲む長方形の輪（x 3〜11、y 3〜9）＋まん中をたてに通る近道（x 7）
@@ -852,11 +860,13 @@ function decorate(kind, keep) {
   }
   if (kind === 4) for (const c in WARPS) for (const [x, y] of WARPS[c]) fl[idx(x, y)] = c;
   if (kind === 5) for (const [x, y] of RAIL) fl[idx(x, y)] = 't';
+  if (kind === 6) { for (const [x, y] of PLATEAU) fl[idx(x, y)] = 'H'; for (const [x, y] of STAIRS) fl[idx(x, y)] = 'S'; }
   return fl;
 }
 function genBattleGrid(holes, kind) {
   let keep = spawnClear(SPAWNS);
   if (kind === 5) { keep = new Set([...keep].filter(k => k !== idx(7, 2) && k !== idx(7, 10))); for (const [x, y] of RAIL) keep.add(idx(x, y)); }
+  if (kind === 6) for (const [x, y] of [...PLATEAU, ...STAIRS]) keep.add(idx(x, y));   // 高台と階段には箱を置かない
   // ワープのマスと、そのまわり1マスは箱を置かない（ワープした先で閉じこめられないように）
   if (kind === 4) for (const c in WARPS) for (const [x, y] of WARPS[c]) { keep.add(idx(x, y)); for (const [dx, dy] of DIRS) if (!isWall(x + dx, y + dy)) keep.add(idx(x + dx, y + dy)); }
   for (let i = 0; i < 80; i++) {
@@ -883,6 +893,7 @@ function gBlast(b) {
   for (const [dx, dy] of DIRS) for (let i = 1; i <= b.range; i++) {
     const x = b.x + dx * i, y = b.y + dy * i;
     if (G.grid[y][x] === 1) break;
+    if (!climbOK(G.fl, idx(x - dx, y - dy), idx(x, y))) break;
     out.push([x, y]);
     if (G.grid[y][x] === 2 || gBombAt(x, y)) break;
   }
@@ -923,7 +934,7 @@ function startRound() {
   for (let i = 0; i < nb; i++) list.push({ id: 'cpu' + (i + 1), name: 'CPU' + (i + 1), bot: true });
   const sps = SPAWNS.slice(0, Math.max(list.length, 2)).sort(() => Math.random() - .5);
   G.bgmTrack = (Math.random() * TRACKS.length) | 0;   // 曲はラウンドごとにおまかせ
-  G.stageKind = G.stageType === 6 ? (Math.random() * 6) | 0 : G.stageType;
+  G.stageKind = G.stageType === 7 ? (Math.random() * 7) | 0 : G.stageType;
   G.holeStage = G.stageKind === 1;
   G.grid = genBattleGrid(G.holeStage, G.stageKind);
   G.fl = decorate(G.stageKind, spawnClear(SPAWNS));
@@ -1003,7 +1014,7 @@ function bfs(sx, sy, maxD, passFn) {
     if (dist[k] >= maxD) continue;
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy, nk = idx(nx, ny);
-      if (dist[nk] >= 0 || !passFn(nx, ny, dist[k] + 1)) continue;
+      if (dist[nk] >= 0 || !climbOK(G.fl, k, nk) || !passFn(nx, ny, dist[k] + 1)) continue;
       dist[nk] = dist[k] + 1; first[nk] = dist[k] === 0 ? nk : first[k]; q.push([nx, ny]);
     }
   }
@@ -1026,7 +1037,7 @@ function botThink(s, i) {
     let best = -1, bd = 99;
     for (const k of r.order) if (d[k] === Infinity && r.dist[k] < bd && k !== here) { bd = r.dist[k]; best = k; }
     if (best >= 0) return goTo(r.first[best]);
-    const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && d[idx(x, y)] > 0.2);
+    const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && climbOK(G.fl, here, idx(x, y)) && d[idx(x, y)] > 0.2);
     if (n.length) return goTo(idx(...n[(Math.random() * n.length) | 0]));
     return false;
   }
@@ -1060,13 +1071,14 @@ function botThink(s, i) {
     const x = k % W, y = (k / W) | 0, dist = r.dist[k];
     let sc = 1e9;
     if (G.pu.has(k)) sc = dist;
+    else if (G.fl && G.fl[k] === 'H' && G.fl[here] !== 'H') sc = dist * 0.4 + Math.random() * 4;   // 階段ステージ：ときどき高台へ
     else if (DIRS.some(([dx, dy]) => G.grid[y + dy][x + dx] === 2)) sc = dist + 3 + Math.random() * 3;
     for (const o of G.slots) if (o !== s && o.alive && !(G.teamMode && o.team === s.team)) { const md = Math.abs(Math.floor(o.x) - x) + Math.abs(Math.floor(o.z) - y); if (md <= 1) sc = Math.min(sc, dist + L.chase + Math.random() * 4); }
     if (sc < bs) { bs = sc; best = k; }
   }
   if (best >= 0) return goTo(r.first[best]);
   // うろうろ
-  const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && d[idx(x, y)] === Infinity);
+  const n = DIRS.map(([dx, dy]) => [a.cx + dx, a.cy + dy]).filter(([x, y]) => gFree(x, y) && climbOK(G.fl, here, idx(x, y)) && d[idx(x, y)] === Infinity);
   if (n.length && Math.random() < 0.5) return goTo(idx(...n[(Math.random() * n.length) | 0]));
   return false;
 }
@@ -1281,7 +1293,7 @@ function tickSim(dt, t) {
     while (b.mt >= 0.11 && (b.vx || b.vy)) {
       b.mt -= 0.11;
       const nx = b.x + b.vx, ny = b.y + b.vy;
-      const blocked = !G.grid[ny] || G.grid[ny][nx] !== 0 || gBombAt(nx, ny) || G.slots.some(s => s.alive && Math.floor(s.x) === nx && Math.floor(s.z) === ny);
+      const blocked = !G.grid[ny] || G.grid[ny][nx] !== 0 || !climbOK(G.fl, idx(b.x, b.y), idx(nx, ny)) || gBombAt(nx, ny) || G.slots.some(s => s.alive && Math.floor(s.x) === nx && Math.floor(s.z) === ny);
       if (blocked) { b.vx = b.vy = 0; } else { b.x = nx; b.y = ny; }
     }
   }
@@ -1414,11 +1426,11 @@ function decode(o) {
     slots: o.s.filter(Array.isArray).slice(0, 8).map(a => ({ id: String(a[0]).slice(0, 40), bot: a[1] === 1, name: clean(a[2]) || '？', alive: a[3] === 1, wins: a[4] | 0, x: +a[5] || 0, z: +a[6] || 0, yaw: +a[7] || 0, sx: a[8] | 0, sy: a[9] | 0, team: (a[10] | 0) & 1 })),
     winner: typeof o.wn === 'number' ? o.wn : -1, en: [],
     tl: Math.max(0, Math.min(600, +o.tl || 0)), timeLimit: Math.max(0, Math.min(600, o.tm | 0)), timeUp: o.tu === 1,
-    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(6, o.sg | 0)), stageKind: Math.max(0, Math.min(5, o.sk | 0)), beltWarn: o.bw === 1, shrinkI: Math.max(0, o.si | 0), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
+    firstTo: Math.max(0, Math.min(9, o.ft | 0)), cpuLv: Math.max(0, Math.min(2, o.cl | 0)), stageType: Math.max(0, Math.min(7, o.sg | 0)), stageKind: Math.max(0, Math.min(6, o.sk | 0)), beltWarn: o.bw === 1, shrinkI: Math.max(0, o.si | 0), teamMode: o.tmd === 1 ? 1 : 0, winTeam: typeof o.wtm === 'number' ? o.wtm : -1, bgmTrack: Math.max(0, Math.min(2, o.bt | 0)), champ: typeof o.ch === 'number' ? o.ch : -1,
     kick: Array.isArray(o.kb) ? o.kb.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 40)) : [],
     handoff: typeof o.ho === 'string' ? o.ho.slice(0, 40) : null,
     ev: Array.isArray(o.ev) ? o.ev.filter(Array.isArray).slice(-8).map(a => [a[0] | 0, a[1] | 0, typeof a[2] === 'number' ? a[2] | 0 : -1, a[3] | 0, a[4] | 0]) : [],
-    fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxyth]/g, '.') : '.'.repeat(W * H),
+    fl: typeof o.fl === 'string' && o.fl.length === W * H ? o.fl.replace(/[^.ilrduxythHS]/g, '.') : '.'.repeat(W * H),
     carts: Array.isArray(o.ct) ? o.ct.slice(0, 4).filter(Array.isArray).map(a => [Math.max(0, Math.min(W - 1, a[0] | 0)), Math.max(0, Math.min(H - 1, a[1] | 0)), Math.sign(a[2] | 0), Math.sign(a[3] | 0), Math.max(0, Math.min(1, +a[4] || 0))]) : [],
     sw: typeof o.sw === 'string' ? o.sw.replace(/[^01]/g, '0').slice(0, 8) : '',
   };
@@ -1639,6 +1651,7 @@ function solidAt(cx, cy) {
   const c = wCell(cx, cy);
   if (c === '3' && me.jy > 0.2) return false;   // 跳んでいる間は穴の上を通れる
   if (c !== '0') return true;
+  if (world.fl && me.hover && !me.hover.has(idx(cx, cy)) && !climbOK(world.fl, idx(Math.floor(me.x), Math.floor(me.z)), idx(cx, cy))) return true;
   if ((wBombAt(cx, cy) || me.pending.some(p => p.x === cx && p.y === cy)) && !me.ghost.has(idx(cx, cy))) return true;
   return false;
 }
@@ -1649,7 +1662,7 @@ function wBlast(b) {
   const out = [[b.x, b.y]];
   for (const [dx, dy] of DIRS) for (let i = 1; i <= b.range; i++) {
     const x = b.x + dx * i, y = b.y + dy * i, c = wCell(x, y);
-    if (c === '1') break; out.push([x, y]); if (c === '2' || world.bombs.some(o => o !== b && o.x === x && o.y === y)) break;
+    if (c === '1' || !climbOK(world.fl, idx(x - dx, y - dy), idx(x, y))) break; out.push([x, y]); if (c === '2' || world.bombs.some(o => o !== b && o.x === x && o.y === y)) break;
   }
   return out;
 }
@@ -1820,7 +1833,7 @@ function updateGhostUI(dt) {
   ghostMark.visible = g && !!ghostHover;
   if (g && ghostHover) {
     const [x, y] = ghostHover, ok = me.ghostCool <= 0 && wCell(x, y) === '0' && !wBombAt(x, y);
-    ghostMark.position.set(x + .5, 0.07, y + .5); ghostMark.material.color.setHex(ok ? 0x40ff80 : 0x888888);
+    ghostMark.position.set(x + .5, 0.07 + liftAt(x + .5, y + .5), y + .5); ghostMark.material.color.setHex(ok ? 0x40ff80 : 0x888888);
   }
   if (g) $('hint').textContent = me.ghostCool > 0 ? `観戦中：つぎの爆弾まで あと${Math.ceil(me.ghostCool)}秒` : '観戦中：クリック（タップ）した場所に小さな爆弾を置けます（5秒に1回）';
   else if ($('hint').textContent.startsWith('観戦中')) $('hint').textContent = '';
@@ -1851,6 +1864,8 @@ function tryKick() {
 function move(dx, dz, dt) {
   me.kickCool = Math.max(0, me.kickCool - dt);
   const assist = me.speed * dt;
+  const hov = () => { me.hover = new Set(corners(me.x, me.z).map(([a, c]) => idx(Math.floor(a), Math.floor(c)))); };
+  hov();
   if (dx) {
     if (!hits(me.x + dx, me.z)) me.x += dx;
     else {
@@ -1858,6 +1873,7 @@ function move(dx, dz, dt) {
       if (!solidAt(nx, Math.floor(me.z)) && Math.abs(cz - me.z) > 0.01) { const nz = me.z + Math.sign(cz - me.z) * Math.min(assist, Math.abs(cz - me.z)); if (!hits(me.x, nz)) me.z = nz; }
     }
   }
+  hov();
   if (dz) {
     if (!hits(me.x, me.z + dz)) me.z += dz;
     else {
@@ -1935,6 +1951,17 @@ const railMat = new THREE.MeshBasicMaterial({ map: railTex, transparent: true })
 const warnMat = new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.5, depthWrite: false });
 const warpGeo = new THREE.RingGeometry(0.22, 0.42, 24);
 const cartBodyMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), cartRimMat = new THREE.MeshLambertMaterial({ color: 0x5c6677 });
+// 高台：石だたみの上面＋レンガの側面。階段は3段
+const plateauTopMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => {
+  g.fillStyle = '#7fae66'; g.fillRect(0, 0, s, s);
+  g.fillStyle = '#6a9a55'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * s / 4, j * s / 4, s / 4, s / 4);
+  g.strokeStyle = '#f4f0c0'; g.lineWidth = 5; g.strokeRect(2.5, 2.5, s - 5, s - 5);
+}) });
+const plateauSideMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => {
+  g.fillStyle = '#8a5a3a'; g.fillRect(0, 0, s, s); g.fillStyle = '#5a3620';
+  for (let y = 0; y < s; y += 16) { g.fillRect(0, y, s, 2); for (let x = (y / 16) % 2 ? 0 : 16; x < s; x += 32) g.fillRect(x, y, 2, 16); }
+}) });
+const stairMat = new THREE.MeshLambertMaterial({ map: tex((g, s) => { g.fillStyle = '#e6cf98'; g.fillRect(0, 0, s, s); g.fillStyle = '#b8955a'; g.fillRect(0, 0, s, 5); g.fillRect(0, s - 5, s, 5); }) });
 function buildFloor(fl) {
   if (view.floorG) scene.remove(view.floorG);
   const grp = new THREE.Group(); view.convMeshes = []; view.warpMeshes = []; view.warnMeshes = [];
@@ -1955,6 +1982,16 @@ function buildFloor(fl) {
       if (vert) add(railMat, 0.007, 0); if (horiz) add(railMat, 0.008, Math.PI / 2);
     }
     else if (c === 'h') view.warnMeshes.push(add(warnMat, 0.01));
+    else if (c === 'H') { const m = new THREE.Mesh(new THREE.BoxGeometry(1, LV * 2, 1), [plateauSideMat, plateauSideMat, plateauTopMat, plateauSideMat, plateauSideMat, plateauSideMat]); m.position.set(x, LV, z); grp.add(m); }
+    else if (c === 'S') {
+      const kx = k % W, ky = (k / W) | 0;
+      const d = DIRS.find(([dx, dy]) => fl[idx(kx + dx, ky + dy)] === 'H') || [0, -1];
+      for (let i = 0; i < 3; i++) {
+        const h = LV * 2 * (i + 1) / 3, off = -0.5 + (i + .5) / 3;
+        const m = new THREE.Mesh(d[0] ? new THREE.BoxGeometry(1 / 3, h, 1) : new THREE.BoxGeometry(1, h, 1 / 3), stairMat);
+        m.position.set(x + d[0] * off, h / 2, z + d[1] * off); grp.add(m);
+      }
+    }
   }
   scene.add(grp); view.floorG = grp;
 }
@@ -1977,7 +2014,7 @@ function syncShrinkWarn(t) {
   }
   view.sdWarn.forEach((m, i) => {
     const c = cells[i]; m.visible = !!c; if (!c) return;
-    m.position.set(c[0] + .5, 0.07, c[1] + .5);
+    m.position.set(c[0] + .5, 0.07 + liftAt(c[0] + .5, c[1] + .5), c[1] + .5);
     // まだ先のマスは黄色→近づくほどオレンジ→赤に。濃さも増して、最後の1秒だけ点滅
     const f = i / Math.max(1, cells.length);          // 0 = もうすぐ落ちる, 1 = まだ先
     m.material.color.setHSL(0.15 * f, 1, 0.5);
@@ -2063,7 +2100,7 @@ function syncView(dt, t) {
       m.position.set(b.x + .5, .3, b.y + .5); scene.add(m); v = { m, body, fuse, x: b.x, y: b.y }; view.bombs.set(b.id, v);
     }
     const cpb = b.cart >= 0 ? cartPos(b.cart) : null, tx = cpb ? cpb[0] : b.x + .5, tz = cpb ? cpb[1] : b.y + .5;
-    const lb = cpb ? 1 : Math.min(1, dt * 14); v.m.position.x += (tx - v.m.position.x) * lb; v.m.position.z += (tz - v.m.position.z) * lb; v.m.position.y = cpb ? 0.62 : 0.3; v.x = b.x; v.y = b.y;
+    const lb = cpb ? 1 : Math.min(1, dt * 14); v.m.position.x += (tx - v.m.position.x) * lb; v.m.position.z += (tz - v.m.position.z) * lb; v.m.position.y = cpb ? 0.62 : 0.3 + liftAt(b.x + .5, b.y + .5); v.x = b.x; v.y = b.y;
     const pulse = 1 + Math.sin(t * (b.t < 0.8 ? 30 : 10)) * 0.07; v.body.scale.set(pulse, pulse, pulse);
     v.fuse.material.color.setHex(Math.sin(t * 20) > 0 ? 0xffd040 : 0xff5020);
   }
@@ -2079,7 +2116,7 @@ function syncView(dt, t) {
     for (const [k, [k0, owner]] of reach) {
       let m = view.reach[i];
       if (!m) { m = new THREE.Mesh(reachGeo, new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; scene.add(m); view.reach.push(m); }
-      m.visible = true; m.position.set(k % W + .5, 0.055, ((k / W) | 0) + .5);
+      m.visible = true; m.position.set(k % W + .5, 0.055 + liftAt(k % W + .5, ((k / W) | 0) + .5), ((k / W) | 0) + .5);
       m.material.opacity = 0.1 + k0 * 0.35;
       m.material.color.set(app === 'battle' ? slotColor(owner) : '#ff8a1e');
       i++;
@@ -2097,7 +2134,7 @@ function syncView(dt, t) {
     const c = world.f[k], m = view.flames.get(k);
     if (c !== '0') {
       let g = m;
-      if (!g) { g = new THREE.Group(); g.add(new THREE.Mesh(flameGeo, flameMat)); const core = new THREE.Mesh(flameGeo, flameCoreMat); core.scale.set(.5, .5, .5); g.add(core); g.position.set(k % W + .5, .46, ((k / W) | 0) + .5); scene.add(g); view.flames.set(k, g); }
+      if (!g) { g = new THREE.Group(); g.add(new THREE.Mesh(flameGeo, flameMat)); const core = new THREE.Mesh(flameGeo, flameCoreMat); core.scale.set(.5, .5, .5); g.add(core); g.position.set(k % W + .5, .46 + liftAt(k % W + .5, ((k / W) | 0) + .5), ((k / W) | 0) + .5); scene.add(g); view.flames.set(k, g); }
       const s = Math.max(0.08, +c / 4); g.scale.set(0.7 + s * 0.3, s, 0.7 + s * 0.3); g.children[0].rotation.y += dt * 4;
     } else if (m) { scene.remove(m); view.flames.delete(k); }
   }
@@ -2131,7 +2168,8 @@ function syncView(dt, t) {
     a.position.x += (x - a.position.x) * lf; a.position.z += (z - a.position.z) * lf;
     let dy = yaw - a.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.rotation.y += dy * lf;
     a.userData.jy = (a.userData.jy || 0) + (jy - (a.userData.jy || 0)) * Math.min(1, dt * 18);
-    a.position.y = a.userData.jy + (a.userData.jy > 0.02 ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.03);
+    u.lift = (u.lift || 0) + (liftAt(a.position.x, a.position.z) - (u.lift || 0)) * Math.min(1, dt * 12);
+    a.position.y = u.lift + a.userData.jy + (a.userData.jy > 0.02 ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.03);
     // 近くで動いていたら足音
     const mv = Math.hypot(a.position.x - (u.px ?? a.position.x), a.position.z - (u.pz ?? a.position.z)) / Math.max(dt, 0.001);
     u.px = a.position.x; u.pz = a.position.z;
@@ -2284,7 +2322,7 @@ function stars(wins, ft) {
 }
 // ---- やられた人のお知らせ（右側に出て、5秒で消える）----
 // ---- ロビーのステージの見本（同じ種類なら同じ見本を使い回す）----
-const STAGE_TIPS = ['ふつうの迷路。箱をこわして道をひらこう', '穴は通れない。7秒ごとに場所が変わる（ジャンプでこえられる）', '氷の上はすべって止まれない', 'ベルトは人も爆弾も運ぶ。12秒ごとに向きが反対に', '同じ色の輪どうしでワープできる', 'トロッコに乗れる・爆弾を運べる。分かれ道は6秒ごとに切り替わる', 'ラウンドごとに、どれかのステージになる'];
+const STAGE_TIPS = ['ふつうの迷路。箱をこわして道をひらこう', '穴は通れない。7秒ごとに場所が変わる（ジャンプでこえられる）', '氷の上はすべって止まれない', 'ベルトは人も爆弾も運ぶ。12秒ごとに向きが反対に', '同じ色の輪どうしでワープできる', 'トロッコに乗れる・爆弾を運べる。分かれ道は6秒ごとに切り替わる', 'まん中の高台へは階段から登る。降りるのはどこからでも。下からの爆風は高台にとどかない', 'ラウンドごとに、どれかのステージになる'];
 const prevCache = {};
 let prevShown = -1;
 function drawStagePreview(kind) {
@@ -2292,7 +2330,7 @@ function drawStagePreview(kind) {
   const c = $('stagePrevC'), g = c.getContext('2d'), cs = 20;
   $('stagePrevTxt').textContent = STAGE_NAMES[kind] + '：' + STAGE_TIPS[kind];
   g.fillStyle = '#0b0f16'; g.fillRect(0, 0, c.width, c.height);
-  if (kind === 6) {
+  if (kind === 7) {
     g.font = 'bold 120px "Dela Gothic One", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const gr = g.createLinearGradient(0, 0, c.width, 0); ['#ff5a4d', '#ffd23f', '#3fd47f', '#4dc4ff', '#b06cff'].forEach((col, i) => gr.addColorStop(i / 4, col));
     g.fillStyle = gr; g.fillText('?', c.width / 2, c.height / 2 + 6); return;
@@ -2301,7 +2339,7 @@ function drawStagePreview(kind) {
   const { grid, fl } = prevCache[kind], ox = (c.width - W * cs) / 2, oy = (c.height - H * cs) / 2;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const v = grid[y][x], f = fl[idx(x, y)], px = ox + x * cs, py = oy + y * cs;
-    g.fillStyle = v === 1 ? '#5a6480' : v === 3 ? '#000' : f === 'i' ? '#9fe0f7' : CONV[f] ? '#30343f' : f === 't' ? '#5b4630' : '#2c3d2e';
+    g.fillStyle = v === 1 ? '#5a6480' : v === 3 ? '#000' : f === 'i' ? '#9fe0f7' : CONV[f] ? '#30343f' : f === 't' ? '#5b4630' : f === 'H' ? '#6f9a5c' : f === 'S' ? '#d8c08a' : '#2c3d2e';
     g.fillRect(px, py, cs, cs);
     if (v === 0 && CONV[f]) { const [dx, dy] = CONV[f]; g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(px + cs / 2 + dx * 7, py + cs / 2 + dy * 7); g.lineTo(px + cs / 2 - dy * 6 - dx * 4, py + cs / 2 + dx * 6 - dy * 4); g.lineTo(px + cs / 2 + dy * 6 - dx * 4, py + cs / 2 - dx * 6 - dy * 4); g.closePath(); g.fill(); }
     if (v === 0 && (f === 'x' || f === 'y')) { g.strokeStyle = f === 'x' ? '#3fe0ff' : '#ff5fd2'; g.lineWidth = 3; g.beginPath(); g.arc(px + cs / 2, py + cs / 2, 6, 0, 7); g.stroke(); }
@@ -2738,7 +2776,7 @@ function drawMini(t) {
     const c = world.g[k], x = k % W, y = (k / W) | 0;
     if (fogOn && !me.seen[k]) { mc.fillStyle = '#0a0d14'; mc.fillRect(x * cs, y * cs, cs, cs); continue; }
     const flc = world.fl ? world.fl[k] : '.';
-    mc.fillStyle = c === '1' ? '#5a6480' : c === '2' ? '#9a6233' : c === '3' ? '#000000' : flc === 'i' ? '#8fd3f0' : CONV[flc] ? '#3a4152' : flc === 't' ? '#5b4630' : flc === 'h' ? '#7a2018' : '#22301f'; mc.fillRect(x * cs, y * cs, cs, cs);
+    mc.fillStyle = c === '1' ? '#5a6480' : c === '2' ? '#9a6233' : c === '3' ? '#000000' : flc === 'i' ? '#8fd3f0' : CONV[flc] ? '#3a4152' : flc === 't' ? '#5b4630' : flc === 'h' ? '#7a2018' : flc === 'H' ? '#5f8a4c' : flc === 'S' ? '#c9b07a' : '#22301f'; mc.fillRect(x * cs, y * cs, cs, cs);
     if ((flc === 'x' || flc === 'y') && c === '0') { mc.fillStyle = flc === 'x' ? '#3fe0ff' : '#ff5fd2'; mc.beginPath(); mc.arc(x * cs + 5, y * cs + 5, 3.5, 0, 7); mc.fill(); }
     const p = world.p[k]; if (p !== '0') { mc.fillStyle = p === 'f' ? '#ff6a3a' : p === 'b' ? '#5f8cff' : p === 'k' ? '#b06cff' : '#3fd47f'; mc.fillRect(x * cs + 3, y * cs + 3, 4, 4); }
     if (world.f[k] !== '0') { mc.fillStyle = `rgba(255,170,40,${0.4 + world.f[k] / 10})`; mc.fillRect(x * cs, y * cs, cs, cs); }
@@ -2833,8 +2871,10 @@ function frame(now) {
     scene.fog.far = 40; scene.fog.near = 20; $('cross').style.opacity = 0;
   } else {
     scene.fog.far = 14 + me.jy * 12; scene.fog.near = 4 + me.jy * 6; $('cross').style.opacity = me.alive ? (SET.calm ? 1 : 0.7) : 0;
+    me.lift = (me.lift || 0) + (liftAt(me.x, me.z) - (me.lift || 0)) * Math.min(1, dt * 12);
     let h = 0.55 + me.jy + (me.ride >= 0 ? 0.22 : 0) + (me.jy || me.ride >= 0 ? 0 : Math.sin(me.bob) * (SET.calm ? 0.004 : 0.025)), roll = 0;
     if (!me.alive && me.dieT > 0) { const p = Math.min(1, 1 - Math.max(0, me.dieT - 0.6)); h = 0.55 - 0.42 * p; roll = p * 0.9; }
+    h += me.lift;
     shake = Math.max(0, shake - dt * 0.8);
     const sk = shake * (SET.calm ? 0.35 : 1);
     camera.position.set(me.x + (Math.random() - .5) * sk, h + (Math.random() - .5) * sk, me.z + (Math.random() - .5) * sk);
