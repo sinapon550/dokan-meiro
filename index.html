@@ -356,6 +356,7 @@ const TYPES = ['fire', 'bomb', 'speed'];
 const TCH = { fire: 'f', bomb: 'b', speed: 's', kick: 'k' }, CHT = { f: 'fire', b: 'bomb', s: 'speed', k: 'kick' };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const FUSE = 2.1;   // 爆弾が爆発するまでの秒数
+const FLAME_T = 0.4;  // 爆発のあと炎が残る秒数
 const idx = (x, y) => y * W + x;
 const isWall = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x % 2 === 0 && y % 2 === 0);
 const r2 = v => Math.round(v * 100) / 100;
@@ -786,7 +787,7 @@ function gExplode(b) {
     }
     const ob = gBombAt(x, y); if (ob) ob.t = Math.min(ob.t, 0.09);
     const f = G.flames.get(idx(x, y));
-    if (f) { f.t = 0.6; f.owner = b.owner; } else G.flames.set(idx(x, y), { x, y, t: 0.6, owner: b.owner });
+    if (f) { f.t = FLAME_T; f.owner = b.owner; } else G.flames.set(idx(x, y), { x, y, t: FLAME_T, owner: b.owner });
     G.flameHist.set(idx(x, y), { owner: b.owner, t: G.clock });
   }
 }
@@ -1825,7 +1826,7 @@ function syncView(dt, t) {
     if (c !== '0') {
       let g = m;
       if (!g) { g = new THREE.Group(); g.add(new THREE.Mesh(flameGeo, flameMat)); const core = new THREE.Mesh(flameGeo, flameCoreMat); core.scale.set(.5, .5, .5); g.add(core); g.position.set(k % W + .5, .46, ((k / W) | 0) + .5); scene.add(g); view.flames.set(k, g); }
-      const s = Math.max(0.08, +c / 6); g.scale.set(0.7 + s * 0.3, s, 0.7 + s * 0.3); g.children[0].rotation.y += dt * 4;
+      const s = Math.max(0.08, +c / 4); g.scale.set(0.7 + s * 0.3, s, 0.7 + s * 0.3); g.children[0].rotation.y += dt * 4;
     } else if (m) { scene.remove(m); view.flames.delete(k); }
   }
   flameMat.opacity = 0.65 + Math.random() * 0.25;
