@@ -687,7 +687,8 @@ function decorate(kind, keep) {
 function genBattleGrid(holes, kind) {
   let keep = spawnClear(SPAWNS);
   if (kind === 5) { keep = new Set([...keep].filter(k => k !== idx(7, 2) && k !== idx(7, 10))); for (const [x, y] of RAIL) keep.add(idx(x, y)); }
-  if (kind === 4) for (const c in WARPS) for (const [x, y] of WARPS[c]) keep.add(idx(x, y));
+  // ワープのマスと、そのまわり1マスは箱を置かない（ワープした先で閉じこめられないように）
+  if (kind === 4) for (const c in WARPS) for (const [x, y] of WARPS[c]) { keep.add(idx(x, y)); for (const [dx, dy] of DIRS) if (!isWall(x + dx, y + dy)) keep.add(idx(x + dx, y + dy)); }
   for (let i = 0; i < 80; i++) {
     const g = genGrid(0.9, keep);
     if (kind === 5) { g[2][7] = 2; g[10][7] = 2; }
